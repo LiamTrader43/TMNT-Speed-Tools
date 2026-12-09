@@ -343,6 +343,12 @@ static partial class Runner
     {
         var h = new Harmony("tmn3ds.syncdemo");
         TmntSavestates.Resources.Install(h);
+        // --hitboxes: the tool's hitbox view drawn every frame (src\Hitboxes.cs), which must leave the game playing the same
+        if (Opt("hitboxes") != null)
+        {
+            TmntSavestates.Hitboxes.Install(h);
+            TmntSavestates.Hitboxes.On = true;
+        }
         // Nothing online and nothing of the player's written: no Steam, Epic or Discord, no analytics, no saves.
         foreach (var (type, names) in new[]
                  {

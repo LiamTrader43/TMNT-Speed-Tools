@@ -262,6 +262,7 @@ namespace TmntSavestates
                     r.GraphicsMgr.ApplyChanges();
                     r.SetViewport();
                     break;
+                case "hitboxes": Mod.ShowHitboxes = p[1] == "on"; break; // (src\Hitboxes.cs)
                 case "holders": Holders(); break;
                 case "mark":
                 case "note": break;

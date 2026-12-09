@@ -193,6 +193,14 @@ namespace TmntSavestates
                     var user = (NetworkUserInfo)Call(__instance, "GetUserInfoByProductUserID", _other, GuestID.Main);
                     if (user == null)
                         continue;
+                    // (TMNT_NETDROP=n: the first n of the tool's own messages from the other game lost, as before a real connection is up)
+                    if (data.Length > 0 && data[0] == (byte)AccessTools.Field(typeof(Party), "_packetType").GetValue(null) &&
+                        _receives < int.Parse(Environment.GetEnvironmentVariable("TMNT_NETDROP") ?? "0"))
+                    {
+                        _receives++;
+                        Log.Write($"net DROPPED one of the tool's messages ({_receives})");
+                        continue;
+                    }
                     if (Environment.GetEnvironmentVariable("TMNT_NETLOG") != null)
                     {
                         var types = new System.Collections.Generic.List<string>();

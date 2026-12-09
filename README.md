@@ -28,8 +28,9 @@ delete. Above them you can show only the saves from one place, sort them (oldest
 search their names. F6 and F7 go through the saves in the order shown, skipping those the filter hides. The game is paused
 while the overlay is open, sound included, and goes on when you close it (F1, Esc or B), also after loading. It works with
 the mouse (a double click loads), the arrow keys and Enter, or the D-pad and A. Its Settings tab changes the keyboard
-shortcuts, turns the controller's on or off, and turns off the short messages at the bottom of the picture (saved, loaded,
-which save is picked) if you'd rather not see them.
+shortcuts, turns the controller's on or off, turns off the short messages at the bottom of the picture (saved, loaded,
+which save is picked) if you'd rather not see them, and shows the game's hitboxes: red where something can hit, blue where
+something can be hit.
 
 ## Online co-op
 

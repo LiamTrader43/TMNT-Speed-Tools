@@ -30,6 +30,9 @@ controller = on
 ; The short messages at the bottom of the game's picture (saved, loaded, which save is picked, what didn't work). on or off
 messages = on
 
+; The game's hitboxes over it: red where something can hit, blue where something can be hit. on or off
+hitboxes = off
+
 ; on: controllers go through Steam Input, as when Steam starts the game. The controller shortcuts above may not work then.
 steam input = off
 

@@ -523,12 +523,19 @@ namespace TmntSavestates
             ImGui.TextWrapped("Click the right stick to load. While holding the right trigger: click the right stick for a new save, move it left or right " +
                               "to pick another, or up to open this window.");
             ImGui.PopStyleColor();
-            ImGui.SeparatorText("Messages");
+            ImGui.SeparatorText("On the game");
             bool say = Mod.Messages;
-            if (ImGui.Checkbox("Show messages on the game", ref say))
+            if (ImGui.Checkbox("Show messages", ref say))
                 Mod.Messages = say;
             ImGui.PushStyleColor(ImGuiCol.Text, Faint);
             ImGui.TextWrapped("The short lines at the bottom of the picture: saved, loaded, which save is picked, and what didn't work.");
+            ImGui.PopStyleColor();
+            bool boxes = Mod.ShowHitboxes;
+            if (ImGui.Checkbox("Show hitboxes", ref boxes))
+                Mod.ShowHitboxes = boxes;
+            ImGui.PushStyleColor(ImGuiCol.Text, Faint);
+            ImGui.TextWrapped("Red: where something can hit. Blue: where something can be hit. The outlines are each box at the front and back " +
+                              "of how far it reaches in depth: two things only touch if those overlap too.");
             ImGui.PopStyleColor();
         }
     }

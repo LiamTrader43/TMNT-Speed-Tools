@@ -62,6 +62,7 @@ namespace TmntSavestates
                 _keys["restart episode"] = Key("restart episode", Keys.F8);
                 _controller = _settings.On("controller");
                 _messages = _settings.On("messages");
+                Hitboxes.On = _settings.On("hitboxes");
                 return Patch();
             }
             catch (Exception e)
@@ -83,6 +84,7 @@ namespace TmntSavestates
             var h = new Harmony("tmnt.savestates");
             Guard.Install(h);
             Shield.Install(h);
+            Hitboxes.Install(h);
             Resources.Install(h);
             Party.Install(h);
             h.Patch(AccessTools.Method(typeof(Paris.Paris), "Update"), prefix: new HarmonyMethod(typeof(Mod), nameof(BeforeUpdate)));
@@ -149,6 +151,17 @@ namespace TmntSavestates
             {
                 _messages = value;
                 _settings.Set("messages", value ? "on" : "off");
+            }
+        }
+
+        /// <summary>Whether the game's hitboxes are drawn over it (src\Hitboxes.cs).</summary>
+        internal static bool ShowHitboxes
+        {
+            get => Hitboxes.On;
+            set
+            {
+                Hitboxes.On = value;
+                _settings.Set("hitboxes", value ? "on" : "off");
             }
         }
 

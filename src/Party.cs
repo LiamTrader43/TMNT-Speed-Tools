@@ -16,7 +16,7 @@ namespace TmntSavestates
     /// as a packet of their own after the game's.</summary>
     static class Party
     {
-        const string Version = "1"; // (another one when the messages change: copies that differ don't work together)
+        const string Version = "2"; // (another one when the messages change: copies that differ don't work together)
 
         enum Kind : byte { Hello = 1, Save, Saved, Load, Rename, Delete, Trouble }
 
@@ -33,7 +33,7 @@ namespace TmntSavestates
         const double Between = 0.1; // (seconds, at least, between the host's saves and loads here)
         static readonly Dictionary<int, (long second, int count)> _rate = new Dictionary<int, (long, int)>();
         static readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew();
-        static double _lastAsked = double.MinValue;
+        static double _lastAsked = double.MinValue, _nextHellos;
         static int _savesAsked;
 
         static NetworkManager Net => NetworkManagerBase.Singleton;
@@ -138,9 +138,15 @@ namespace TmntSavestates
             if (_session == null)
                 _session = (string)AccessTools.Field(typeof(NetworkManagerBase), "_currentLobbyId").GetValue(Net) + "/" + DateTime.UtcNow.Ticks;
             var others = Others.ToList();
+            // (a hello can be lost: sent before the two PCs are connected, or before the other game knows this one, it's
+            // dropped; so again every 2 seconds to each one that hasn't answered)
+            double time = _clock.Elapsed.TotalSeconds;
+            bool again = time >= _nextHellos;
+            if (again)
+                _nextHellos = time + 2;
             foreach (var o in others)
-                if (_greeted.Add(o.GetUniqueID()))
-                    Send(o, Kind.Hello, w => w.Write(Version));
+                if (_greeted.Add(o.GetUniqueID()) || again && !_hellos.ContainsKey(o.GetUniqueID()))
+                    Hello(o);
             // (one that's left has a new game when it's back: its copies of the saves don't count)
             var now = new HashSet<int>(others.Select(o => o.GetUniqueID()));
             foreach (int gone in _present.Where(p => !now.Contains(p)).ToList())
@@ -178,6 +184,13 @@ namespace TmntSavestates
         // ---- The messages ----
 
         // (a packet alone, so that a copy of the game without this program skips just it)
+        // (it says whether this one has the other's: one that has gets no answer, so two copies don't greet each other forever)
+        static void Hello(NetworkUserInfo to) => Send(to, Kind.Hello, w =>
+        {
+            w.Write(Version);
+            w.Write(_hellos.ContainsKey(to.GetUniqueID()));
+        });
+
         static void Send(NetworkUserInfo to, Kind kind, Action<BinaryWriter> body)
         {
             if (_packetType == byte.MaxValue)
@@ -229,11 +242,13 @@ namespace TmntSavestates
                 case Kind.Hello:
                 {
                     string version = r.Text(16);
+                    bool heard = r.More && r.Bool(); // (whether it has this one's hello; version 1's don't say)
                     if (!_hellos.TryGetValue(who, out var was) || was != version)
                         Log.Write($"online: {NameOf(from)} has TMNT Savestates {version}");
                     _hellos[who] = version;
-                    if (_greeted.Add(who))
-                        Send(from, Kind.Hello, w => w.Write(Version));
+                    _greeted.Add(who);
+                    if (!heard)
+                        Hello(from);
                     return true;
                 }
                 // (a guest's answers: only the host takes them)
@@ -371,6 +386,8 @@ namespace TmntSavestates
             }
 
             public bool Bool() => Byte() != 0;
+
+            public bool More => _r.BaseStream.Position < _end;
 
             /// <summary>Text written by BinaryWriter.Write(string), refused if longer than most characters.</summary>
             public string Text(int most)
