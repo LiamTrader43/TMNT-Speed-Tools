@@ -10,24 +10,26 @@ instant, as often as you like.
 
 | | Keyboard | Controller |
 |---|---|---|
-| Save | F5 | hold right trigger, click right stick |
-| Load | F9 | click right stick |
-| Change slot | F6 / F7 | hold right trigger, right stick left / right |
+| New save | F5 | hold right trigger, click right stick |
+| Load the picked save | F9 | click right stick |
+| Pick another save | F6 / F7 | hold right trigger, right stick left / right |
 | Overlay | F1 | hold right trigger, right stick up |
 
-There are 10 slots.
+There's no limit to how many saves you make. A new one is picked as soon as it's made, so F9 loads the latest unless you pick
+another.
 
-The overlay shows them with a picture of each, to save to, load and clear. The game is paused while it's open, sound included,
-and goes on when you close it (F1, Esc or B), also after loading. It works with the mouse, the arrow keys and Enter, or the
-D-pad and A. Its Settings tab changes the keyboard shortcuts and turns the controller's on or off.
+The overlay shows all of them, each with a picture and where it was made, to load and delete. The game is paused while it's
+open, sound included, and goes on when you close it (F1, Esc or B), also after loading. It works with the mouse (a double click
+loads), the arrow keys and Enter, or the D-pad and A. Its Settings tab changes the keyboard shortcuts and turns the
+controller's on or off.
 
 ## Good to know
 
 - **Nothing you do in this mode is saved.** Your real save is loaded, so your characters and unlocks are there, but progress,
   options, achievements and leaderboard scores aren't written. Start the game from Steam as usual for real play.
-- **States last until you close the game.** They aren't kept on disk.
-- A state can be loaded from anywhere: another episode, the main menu, after a game over.
-- A state also brings back the game's random numbers: with exactly the same inputs, the same things happen again.
+- **Saves last until you close the game.** They aren't kept on disk.
+- A save can be loaded from anywhere: another episode, the main menu, after a game over.
+- A save also brings back the game's random numbers: with exactly the same inputs, the same things happen again.
 - You can't save while the game is loading or during the intro video. Online games have no savestates.
 - Controllers are read directly instead of through Steam Input, so a custom Steam layout doesn't apply here
   (`steam input = on` in `savestates.ini` changes that, but the controller shortcuts may stop working).
@@ -43,8 +45,10 @@ wrong) and `cimgui.dll` (part of the overlay).
 The program runs the installed game inside its own process, with a few of the game's functions hooked
 ([Harmony](https://github.com/pardeike/Harmony), included in the exe). The game is written in .NET, so everything about the
 moment (characters, enemies, camera, random generator, menus) is objects in memory. Saving follows every reference from the
-game's static fields and copies each object's contents, about 120,000 objects. Loading puts the contents back into the same
-objects. Music and sound effects start again from where they were. Textures a state needs stay loaded while it exists.
+game's static fields and copies each object's contents, about 120,000 objects. The first save in a place keeps all of them
+(about 16 MB), the next ones there only what's different (well under 1 MB, and the picture). Loading puts the contents back
+into the same objects. Music and sound effects start again from where they were. Textures a save needs stay loaded while it
+exists.
 
 The overlay is [Dear ImGui](https://github.com/ocornut/imgui), through [ImGui.NET](https://github.com/ImGuiNET/ImGui.NET)
 (included too), drawn over the game's finished picture with the game's own graphics library.

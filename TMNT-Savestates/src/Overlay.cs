@@ -8,7 +8,7 @@ using V4 = System.Numerics.Vector4;
 
 namespace TmntSavestates
 {
-    /// <summary>The window over the game: the slots and the settings. The game stands still while it's open.</summary>
+    /// <summary>The window over the game: the saves and the settings. The game stands still while it's open.</summary>
     static class Overlay
     {
         static ImGuiScreen _screen;
@@ -17,7 +17,8 @@ namespace TmntSavestates
         static string _binding, _refused; // (the shortcut waiting for its new key; why the last one wasn't taken)
         static KeyboardState _oldKeys;
         static int _settling; // (frames until ImGui's focus is where _focus put it)
-        static int _shown; // (the slot in use, as it was left here)
+        static int _shown = -1; // (the picked save, as it was left here)
+        static Mod.Save _deleting; // (Delete's been clicked once)
         static V2 _centredIn;
 
         public static bool Open { get; private set; }
@@ -63,6 +64,7 @@ namespace TmntSavestates
             Open = !Open;
             _closing = !Open;
             _binding = _refused = null;
+            _deleting = null;
             _focus = Open;
             _oldKeys = Keyboard.GetState();
             _oldBack = true;
@@ -161,7 +163,7 @@ namespace TmntSavestates
             float em = _screen.FontSize;
             if (em != _styledFor)
                 Style(em);
-            ImGui.SetNextWindowSize(new V2(em * 42, em * 23), ImGuiCond.Always);
+            ImGui.SetNextWindowSize(new V2(em * 48, em * 32), ImGuiCond.Always);
             var screen = ImGui.GetIO().DisplaySize;
             if (screen != _centredIn) // (the first time, and when the game's window has another size; else where it was left)
                 ImGui.SetNextWindowPos(screen * 0.5f, ImGuiCond.Always, new V2(0.5f, 0.5f));
@@ -170,10 +172,10 @@ namespace TmntSavestates
             if (ImGui.Begin("TMNT Savestates", ref open, ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollbar |
                                                          ImGuiWindowFlags.NoScrollWithMouse) && ImGui.BeginTabBar("tabs"))
             {
-                bool states = true; // (the slots first, whichever tab it was closed on)
-                if (_focus ? ImGui.BeginTabItem("States", ref states, ImGuiTabItemFlags.SetSelected) : ImGui.BeginTabItem("States"))
+                bool saves = true; // (the saves first, whichever tab it was closed on)
+                if (_focus ? ImGui.BeginTabItem("Saves", ref saves, ImGuiTabItemFlags.SetSelected) : ImGui.BeginTabItem("Saves"))
                 {
-                    States(em);
+                    Saves(em);
                     ImGui.EndTabItem();
                 }
                 if (ImGui.BeginTabItem("Settings"))
@@ -188,91 +190,129 @@ namespace TmntSavestates
                 Toggle();
         }
 
-        static void States(float em)
+        const int Across = 4;
+        const int Settling = 5;
+        static bool Focusing => _settling > Settling - 2; // (asked for twice: ImGui doesn't hear it in a window's first frame)
+
+        // (held down, the arrows go on; Enter and A don't)
+        static bool Pressed(ImGuiKey key, ImGuiKey button) => ImGui.IsKeyPressed(key) || ImGui.IsKeyPressed(button);
+        static bool Entered => ImGui.IsKeyPressed(ImGuiKey.Enter, false) || ImGui.IsKeyPressed(ImGuiKey.GamepadFaceDown, false);
+
+        static void Saves(float em)
         {
-            if (Mod.Current != _shown) // (a shortcut's changed it meanwhile)
+            var saves = Mod.Saves;
+            if (Mod.Current != _shown) // (a new one, or a shortcut's picked another meanwhile)
                 _focus = true;
             if (_focus)
-                _settling = 4;
+                _settling = Settling;
             else if (_settling > 0)
                 _settling--;
+            _focus = false;
             bool toButtons = false;
-            ImGui.BeginGroup();
-            for (int i = 0; i < Mod.Slots; i++)
+
+            float bottom = ImGui.GetFrameHeight() + ImGui.GetTextLineHeight() + ImGui.GetStyle().ItemSpacing.Y * 2;
+            ImGui.BeginChild("saves", new V2(0, -bottom));
+            if (saves.Count == 0)
+                ImGui.TextColored(Faint, "No saves yet.");
+            float gap = ImGui.GetStyle().ItemSpacing.X, w = (float)Math.Floor((ImGui.GetContentRegionAvail().X - gap * (Across - 1)) / Across);
+            for (int i = 0; i < saves.Count; i++)
             {
-                var s = Mod.SlotAt(i);
-                bool focus = _focus && i == Mod.Current; // (the arrows and the D-pad start from the slot in use)
-                if (focus)
-                {
-                    ImGui.SetKeyboardFocusHere();
-                    _focus = false;
-                }
-                if (s.State == null)
-                    ImGui.PushStyleColor(ImGuiCol.Text, Faint);
-                if (ImGui.Selectable($"{i + 1}.  {s.Name ?? "empty"}##{i}", i == Mod.Current, ImGuiSelectableFlags.AllowDoubleClick, new V2(em * 14, em * 1.45f)))
-                {
-                    Mod.Current = i;
-                    if (s.State != null && ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
-                        Mod.WantLoad();
-                }
-                if (s.State == null)
-                    ImGui.PopStyleColor();
-                if (!focus && _settling == 0 && ImGui.IsItemFocused()) // (and moving to one picks it)
-                {
-                    Mod.Current = i;
-                    toButtons = ImGui.IsKeyPressed(ImGuiKey.RightArrow) || ImGui.IsKeyPressed(ImGuiKey.GamepadDpadRight);
-                }
+                if (i % Across != 0)
+                    ImGui.SameLine();
+                toButtons |= Cell(saves[i], i, w, em);
             }
-            ImGui.EndGroup();
+            ImGui.EndChild();
             _shown = Mod.Current;
-            ImGui.SameLine();
-            ImGui.BeginGroup();
-            var slot = Mod.SlotAt(Mod.Current);
-            float w = ImGui.GetContentRegionAvail().X, h = (float)Math.Floor(w * 9 / 16);
-            if (slot.Picture != null)
-                ImGui.Image(_screen.Name(slot.Picture), new V2(w, h));
-            else
-                Empty(w, h);
-            ImGui.Text(slot.State == null ? $"Slot {Mod.Current + 1}" : $"Slot {Mod.Current + 1}: {slot.Name}");
-            if (slot.State != null)
-            {
-                ImGui.SameLine();
-                ImGui.TextColored(Faint, "saved at " + slot.Made.ToShortTimeString());
-            }
-            var button = new V2((w - ImGui.GetStyle().ItemSpacing.X * 2) / 3, 0);
+
+            // New save, load, delete
+            var button = new V2((ImGui.GetContentRegionAvail().X - gap * 2) / 3, 0);
+            bool back = false;
             string why = Mod.WhyNotSave;
             ImGui.BeginDisabled(why != null);
-            if (toButtons && slot.State == null)
-                ImGui.SetKeyboardFocusHere();
-            if (ImGui.Button(slot.State == null ? "Save here###save" : "Save over it###save", button))
+            // (with no saves there's nothing else for Enter or A to mean; ImGui itself only listens to them once the arrows
+            // have been used)
+            if (ImGui.Button("New save", button) ||
+                saves.Count == 0 && why == null && !ImGui.GetIO().NavVisible && Entered)
                 Mod.WantSave();
             ImGui.EndDisabled();
-            if (ImGui.IsItemFocused() && (ImGui.IsKeyPressed(ImGuiKey.LeftArrow) || ImGui.IsKeyPressed(ImGuiKey.GamepadDpadLeft)))
-                _focus = true; // (back to the slot it's about, not to the one level with the button)
+            back |= ImGui.IsItemFocused();
             if (why != null && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
                 ImGui.SetTooltip(why);
             ImGui.SameLine();
-            ImGui.BeginDisabled(slot.State == null);
-            if (toButtons && slot.State != null)
+            var picked = Mod.Current >= 0 ? saves[Mod.Current] : null;
+            ImGui.BeginDisabled(picked == null);
+            if (toButtons)
                 ImGui.SetKeyboardFocusHere();
             if (ImGui.Button("Load", button))
                 Mod.WantLoad();
+            back |= ImGui.IsItemFocused();
             ImGui.SameLine();
-            if (ImGui.Button("Clear", button))
-                Mod.WantClear();
+            if (_deleting != picked)
+                _deleting = null;
+            if (ImGui.Button(_deleting != null ? "Click again to delete###delete" : "Delete###delete", button))
+            {
+                if (_deleting != null)
+                    Mod.WantDelete();
+                _deleting = _deleting == null ? picked : null;
+            }
+            back |= ImGui.IsItemFocused();
             ImGui.EndDisabled();
-            ImGui.EndGroup();
+            if (back && saves.Count > 0 && Pressed(ImGuiKey.UpArrow, ImGuiKey.GamepadDpadUp))
+                _focus = true; // (up to the picked save)
+
             ImGui.TextColored(Faint, $"The game is paused. Press {Mod.KeyOf("overlay")} or Esc to play on.");
+            if (saves.Count > 0)
+            {
+                string count = saves.Count == 1 ? "1 save" : saves.Count + " saves";
+                ImGui.SameLine(ImGui.GetWindowWidth() - ImGui.CalcTextSize(count).X - ImGui.GetStyle().WindowPadding.X);
+                ImGui.TextColored(Faint, count);
+            }
         }
 
-        static void Empty(float w, float h)
+        // A save: its picture, its name below. Whether the arrows go on from it to the buttons
+        static bool Cell(Mod.Save save, int i, float w, float em)
         {
-            const string text = "Empty slot";
+            float edge = (float)Math.Round(em * 0.25f), h = (float)Math.Floor((w - edge * 2) * 9 / 16);
+            var size = new V2(w, h + em * 1.4f + edge * 2);
+            bool focus = Focusing && i == Mod.Current; // (the arrows and the D-pad start from the picked one)
+            if (focus)
+                ImGui.SetKeyboardFocusHere();
             var at = ImGui.GetCursorScreenPos();
-            ImGui.Dummy(new V2(w, h));
+            if (ImGui.Selectable("##" + i, i == Mod.Current, ImGuiSelectableFlags.AllowDoubleClick, size))
+            {
+                Mod.Current = i;
+                if (ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
+                    Mod.WantLoad();
+            }
+            if (focus)
+                ImGui.SetScrollHereY();
+            bool down = false;
+            if (!focus && _settling == 0 && ImGui.IsItemFocused()) // (and moving to one picks it)
+            {
+                Mod.Current = i;
+                if (Entered) // (as a double click does)
+                    Mod.WantLoad();
+                down = i / Across == (Mod.Saves.Count - 1) / Across && Pressed(ImGuiKey.DownArrow, ImGuiKey.GamepadDpadDown);
+            }
+            if (!ImGui.IsItemVisible())
+                return down;
             var d = ImGui.GetWindowDrawList();
-            d.AddRectFilled(at, at + new V2(w, h), ImGui.GetColorU32(ImGuiCol.FrameBg), 4);
-            d.AddText(at + (new V2(w, h) - ImGui.CalcTextSize(text)) * 0.5f, ImGui.GetColorU32(Faint), text);
+            var corner = at + new V2(edge, edge);
+            if (save.Picture != null)
+                d.AddImage(_screen.Name(save.Picture), corner, corner + new V2(w - edge * 2, h));
+            string name = Fit(save.Name, w - edge * 2);
+            d.AddText(corner + new V2((float)Math.Floor((w - edge * 2 - ImGui.CalcTextSize(name).X) / 2), h + em * 0.2f),
+                ImGui.GetColorU32(ImGuiCol.Text), name);
+            return down;
+        }
+
+        static string Fit(string text, float width)
+        {
+            if (ImGui.CalcTextSize(text).X <= width)
+                return text;
+            while (text.Length > 1 && ImGui.CalcTextSize(text + "...").X > width)
+                text = text.Substring(0, text.Length - 1);
+            return text + "...";
         }
 
         static void Settings(float em)
@@ -298,8 +338,8 @@ namespace TmntSavestates
             if (ImGui.Checkbox("Controller shortcuts", ref on))
                 Mod.Controller = on;
             ImGui.PushStyleColor(ImGuiCol.Text, Faint);
-            ImGui.TextWrapped("Click the right stick to load. While holding the right trigger: click the right stick to save, move it left or right to change " +
-                              "slots, or up to open this window.");
+            ImGui.TextWrapped("Click the right stick to load. While holding the right trigger: click the right stick for a new save, move it left or right " +
+                              "to pick another, or up to open this window.");
             ImGui.PopStyleColor();
         }
     }

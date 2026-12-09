@@ -9,7 +9,10 @@ using TmntSavestates;
 // --survey n --survey-file f: what a state at that frame holds
 // --states 600,2000:900,...: at each frame a state; <frames> later (300 unless :n), it's loaded and that stretch played
 // again (--repeat n: n times): every frame checked against the recording again, and at its end the whole game compared, object by object, with
-// how it was the first time; --state-shots dir: pictures of both times compared too
+// how it was the first time
+// --library 600:300,900:300,...: a state at each of those frames, all kept; at the run's end they're loaded in a mixed-up order
+// (--rounds n: n times each), each stretch played again and compared with the first time
+// --state-shots dir: pictures of both times compared too
 static partial class Runner
 {
     class TestPolicy : GamePolicy
@@ -44,6 +47,12 @@ static partial class Runner
                 ListBindings();
             _plan = (Opt("states") ?? "").Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries)
                 .Select(s => s.Split(':')).Select(s => (int.Parse(s[0]), s.Length > 1 ? int.Parse(s[1]) : 300)).ToList();
+        }
+        if (Opt("library") != null)
+        {
+            if (_stageTicks == 1)
+                Library();
+            return;
         }
         if (_away)
         {
@@ -126,6 +135,96 @@ static partial class Runner
         _state.Drop();
         _state = null;
         _first = null;
+    }
+
+    sealed class Kept
+    {
+        public int At, End;
+        public Savestate State;
+        public Fingerprint After;
+        public Dictionary<string, object> Counters;
+        public readonly Dictionary<int, byte[]> Pictures = new Dictionary<int, byte[]>();
+    }
+
+    static List<Kept> _library;
+    static List<Kept> _order;
+    static int _playing = -1;
+
+    static Dictionary<string, object> Counters()
+    {
+        var c = _counters.ToDictionary(n => n, n => F(n).GetValue(null));
+        c["twister"] = Twister.Frame;
+        c["count"] = Twister.Count;
+        c["audio"] = GameTimeAudio.Frame;
+        return c;
+    }
+
+    static void SetCounters(Dictionary<string, object> c)
+    {
+        foreach (var n in _counters)
+            F(n).SetValue(null, c[n]);
+        Twister.Frame = (int)c["twister"];
+        Twister.Count = (long)c["count"];
+        GameTimeAudio.Frame = (int)c["audio"];
+    }
+
+    static byte[] Picture()
+    {
+        var display = (Microsoft.Xna.Framework.Graphics.RenderTarget2D)HarmonyLib.AccessTools.Field(typeof(Paris.Engine.Context.ContextManager), "_displayRenderTarget").GetValue(null);
+        var px = new byte[display.Width * display.Height * 4];
+        display.GetData(px);
+        return px;
+    }
+
+    static void Library()
+    {
+        if (_library == null)
+            _library = Opt("library").Split(',').Select(s => s.Split(':')).Select(s => new Kept { At = int.Parse(s[0]), End = int.Parse(s[0]) + int.Parse(s[1]) }).ToList();
+        if (_playing < 0)
+        {
+            long before = GC.GetTotalMemory(false);
+            foreach (var k in _library)
+            {
+                if (_stageFrame > k.At && _stageFrame <= k.End && _stageFrame % 50 == 0)
+                    k.Pictures[_stageFrame] = Picture();
+                if (k.State != null && k.End == _stageFrame)
+                    k.After = new Fingerprint(_statePolicy);
+                if (k.State == null && _stageFrame >= k.At && Savestate.CanSave)
+                {
+                    var w = Stopwatch.StartNew();
+                    k.End += _stageFrame - k.At;
+                    k.At = _stageFrame;
+                    k.State = Savestate.Make();
+                    k.Counters = Counters();
+                    Console.WriteLine($"f{_stageFrame}: state {_library.IndexOf(k) + 1} made in {w.ElapsedMilliseconds} ms: {k.State.Objects} objects, {k.State.OwnObjects} of them its own");
+                }
+            }
+            if (!_library.TrueForAll(k => k.After != null))
+                return;
+            var random = new Random(7);
+            _order = Enumerable.Range(0, int.Parse(Opt("rounds", "2"))).SelectMany(r => _library.OrderBy(k => random.Next())).ToList();
+        }
+        else
+        {
+            var k = _order[_playing];
+            if (k.Pictures.TryGetValue(_stageFrame, out var was) && !was.SequenceEqual(Picture()))
+                _pictureDiffs++;
+            if (_stageFrame < k.End)
+                return;
+            int differences = k.After.Compare(new Fingerprint(_statePolicy), 12);
+            Console.WriteLine($"f{_stageFrame}: state {_library.IndexOf(k) + 1} played again: {(differences == 0 ? "the whole game is the same as the first time" : differences + " objects differ")}, {_pictureDiffs} pictures differ, {_mismatches} frames off the recording");
+            _pictureDiffs = 0;
+        }
+        if (++_playing == _order.Count)
+        {
+            Console.WriteLine("library: done");
+            Environment.Exit(0);
+        }
+        var next = _order[_playing];
+        var t = Stopwatch.StartNew();
+        next.State.Load();
+        Console.WriteLine($"f{_stageFrame}: loaded in {t.ElapsedMilliseconds} ms");
+        SetCounters(next.Counters);
     }
 
     static bool _away;

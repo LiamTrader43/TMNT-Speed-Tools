@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Threading.Tasks;
 using HarmonyLib;
@@ -32,7 +33,32 @@ namespace TmntSavestates
             public ulong Played; // (samples since it started)
         }
 
-        readonly List<Voice> _voices = new List<Voice>(4096);
+        const int Run = 64;
+        readonly List<Voice[]> _voices = new List<Voice[]>(); // (in runs: one that's as it was in the last state is the same run)
+        static readonly WeakReference<List<Voice[]>> _last = new WeakReference<List<Voice[]>>(null);
+
+        void Keep(List<Voice> all)
+        {
+            _last.TryGetTarget(out var last);
+            for (int at = 0; at < all.Count; at += Run)
+            {
+                var run = all.GetRange(at, Math.Min(Run, all.Count - at)).ToArray();
+                int n = _voices.Count;
+                _voices.Add(last != null && n < last.Count && Alike(run, last[n]) ? last[n] : run);
+            }
+            _last.SetTarget(_voices);
+        }
+
+        static bool Alike(Voice[] a, Voice[] b)
+        {
+            if (a.Length != b.Length)
+                return false;
+            for (int i = 0; i < a.Length; i++)
+                if (a[i].Instance != b[i].Instance || a[i].State != b[i].State || a[i].Volume != b[i].Volume || a[i].Pitch != b[i].Pitch || a[i].Played != b[i].Played)
+                    return false;
+            return true;
+        }
+
         readonly float _sfxVolume, _voVolume;
 
         static IEnumerable<SoundEffectInstance> Instances()
@@ -50,6 +76,7 @@ namespace TmntSavestates
         public Sound()
         {
             var am = AudioManager.Singleton;
+            var voices = new List<Voice>(4096);
             foreach (var i in Instances())
             {
                 var v = new Voice { Instance = i, State = _hushed.Contains(i) ? SoundState.Playing : i.State, Volume = i.Volume, Pitch = i.Pitch };
@@ -58,8 +85,9 @@ namespace TmntSavestates
                     FAudio.FAudioSourceVoice_GetState(_voice(i), out var s, 0);
                     v.Played = s.SamplesPlayed + (_resumed.TryGetValue(i, out var r) && r.Voice == _voice(i) ? r.From : 0);
                 }
-                _voices.Add(v);
+                voices.Add(v);
             }
+            Keep(voices);
             _sfxVolume = am.FinalSoundVolume;
             _voVolume = am.FinalVoiceOverVolume;
             _music = Song.Of(_currentSong(am), true);
@@ -97,7 +125,7 @@ namespace TmntSavestates
         {
             _hushed.Clear();
             var known = new HashSet<object>(ByReference.Comparer);
-            foreach (var v in _voices)
+            foreach (var v in _voices.SelectMany(r => r))
             {
                 known.Add(v.Instance);
                 if (v.Instance.IsDisposed)
@@ -278,6 +306,6 @@ namespace TmntSavestates
         }
 
         public string Music => _music?.ToString() ?? "none";
-        public int Playing => _voices.FindAll(v => v.State != SoundState.Stopped).Count;
+        public int Playing => _voices.Sum(r => r.Count(v => v.State != SoundState.Stopped));
     }
 }

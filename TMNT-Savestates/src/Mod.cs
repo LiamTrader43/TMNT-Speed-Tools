@@ -15,37 +15,28 @@ using Paris.System.Input;
 
 namespace TmntSavestates
 {
-    /// <summary>The part inside the game: the shortcuts, the slots and the messages.</summary>
+    /// <summary>The part inside the game: the shortcuts, the saves and the messages.</summary>
     public sealed class Mod : MarshalByRefObject
     {
-        public const int Slots = 10;
-
-        internal sealed class Slot
+        internal sealed class Save
         {
             public Savestate State;
             public string Name;
-            public DateTime Made;
             public Texture2D Picture;
-
-            public void Clear()
-            {
-                State?.Drop();
-                Picture?.Dispose();
-                State = null;
-                Name = null;
-                Picture = null;
-            }
         }
 
-        static readonly Slot[] _slots = new Slot[Slots];
-        static int _slot;
+        /// <summary>As many as are made, the oldest first; and which of them is picked (-1: there's none).</summary>
+        internal static readonly List<Save> Saves = new List<Save>();
+        internal static int Current = -1;
+        static Save Picked => Current >= 0 && Current < Saves.Count ? Saves[Current] : null;
+
         static Settings _settings;
         static readonly Dictionary<string, Keys> _keys = new Dictionary<string, Keys>(); // (by their names in savestates.ini)
         static bool _controller;
         static KeyboardState _oldKeys;
         static readonly GamePadState[] _oldPads = new GamePadState[4];
-        static int _loadWanted = -1;
-        static bool _saveWanted, _clearWanted, _held;
+        static Save _loadWanted;
+        static bool _saveWanted, _deleteWanted, _held;
         static readonly Stopwatch _clock = Stopwatch.StartNew();
         static double _loadGivesUp;
 
@@ -65,8 +56,6 @@ namespace TmntSavestates
                 _keys["next slot"] = Key("next slot", Keys.F7);
                 _keys["overlay"] = Key("overlay", Keys.F1);
                 _controller = _settings.On("controller");
-                for (int i = 0; i < Slots; i++)
-                    _slots[i] = new Slot();
                 return Patch();
             }
             catch (Exception e)
@@ -110,7 +99,7 @@ namespace TmntSavestates
         // ---- For the overlay (what it asks for is done before the game's next update) ----
 
         internal static readonly (string, string)[] ShortcutNames =
-            { ("save", "Save"), ("load", "Load"), ("previous slot", "Previous slot"), ("next slot", "Next slot"), ("overlay", "This window") };
+            { ("save", "New save"), ("load", "Load"), ("previous slot", "Previous save"), ("next slot", "Next save"), ("overlay", "This window") };
 
         internal static Keys KeyOf(string shortcut) => _keys[shortcut];
 
@@ -144,15 +133,15 @@ namespace TmntSavestates
             }
         }
 
-        internal static Slot SlotAt(int i) => _slots[i];
-        internal static int Current { get => _slot; set => _slot = value; }
         internal static void WantSave() => _saveWanted = true;
-        internal static void WantClear() => _clearWanted = true;
+        internal static void WantDelete() => _deleteWanted = true;
 
         internal static void WantLoad()
         {
-            _loadWanted = _slot;
+            _loadWanted = Picked;
             _loadGivesUp = _clock.Elapsed.TotalSeconds + 15;
+            if (_loadWanted == null)
+                Say($"No saves yet: {_keys["save"]} makes one");
         }
 
         /// <summary>Why a state can't be made now (null: it can).</summary>
@@ -176,13 +165,13 @@ namespace TmntSavestates
                     Say($"Savestates on: {_keys["save"]} save, {_keys["load"]} load, {_keys["overlay"]} menu. Progress won't be saved.", 8);
                 }
                 Shortcuts(__instance);
-                if (_clearWanted)
-                    _slots[_slot].Clear();
-                _clearWanted = false;
+                if (_deleteWanted)
+                    Delete();
+                _deleteWanted = false;
                 if (_saveWanted)
-                    Save(__instance);
+                    MakeSave(__instance);
                 _saveWanted = false;
-                if (_loadWanted >= 0)
+                if (_loadWanted != null)
                     TryLoad(__instance);
                 bool hold = Overlay.Holding;
                 if (hold && !_held)
@@ -198,8 +187,8 @@ namespace TmntSavestates
             catch (Exception e)
             {
                 Log.Write(e.ToString());
-                _loadWanted = -1;
-                _saveWanted = _clearWanted = false;
+                _loadWanted = null;
+                _saveWanted = _deleteWanted = false;
                 Say("That didn't work (see savestates.log)");
                 return true;
             }
@@ -240,8 +229,9 @@ namespace TmntSavestates
                 Overlay.Toggle();
             if (move != 0)
             {
-                _slot = (_slot + Math.Sign(move) + Slots) % Slots;
-                Say($"Slot {_slot + 1}: " + (_slots[_slot].Name ?? "empty"));
+                if (Saves.Count > 0)
+                    Current = (Current + Math.Sign(move) + Saves.Count) % Saves.Count;
+                Say(Saves.Count > 0 ? $"{Current + 1} of {Saves.Count}: {Picked.Name}" : $"No saves yet: {_keys["save"]} makes one");
             }
             if (save)
                 _saveWanted = true;
@@ -253,7 +243,19 @@ namespace TmntSavestates
 
         static bool Online => NetworkManagerBase.Singleton != null && NetworkManagerBase.Singleton.CurrentState != NetworkSessionState.Disconnected;
 
-        static void Save(Game game)
+        static void Delete()
+        {
+            var s = Picked;
+            if (s == null)
+                return;
+            Saves.RemoveAt(Current);
+            Current = Math.Min(Current, Saves.Count - 1);
+            s.State.Drop();
+            s.Picture?.Dispose();
+            Say($"Deleted {s.Name}");
+        }
+
+        static void MakeSave(Game game)
         {
             if (WhyNotSave is string why)
             {
@@ -261,16 +263,15 @@ namespace TmntSavestates
                 return;
             }
             var w = Stopwatch.StartNew();
-            var s = _slots[_slot];
             var state = Savestate.Make();
-            s.Clear();
-            s.State = state;
-            s.Name = Describe();
-            s.Made = DateTime.Now;
-            s.Picture = Picture(game.GraphicsDevice);
-            Log.Write($"saved slot {_slot + 1} ({s.Name}) in {w.ElapsedMilliseconds} ms: {state.Objects} objects, {state.Textures} textures, {state.SoundsPlaying} sounds, music {state.Music}; " +
-                      $"{GC.GetTotalMemory(false) / 1048576} MB");
-            Say($"Saved to slot {_slot + 1}");
+            string name = Describe(), first = name;
+            for (int n = 2; Saves.Exists(x => x.Name == name); n++)
+                name = $"{first} ({n})";
+            Saves.Add(new Save { State = state, Name = name, Picture = Picture(game.GraphicsDevice) });
+            Current = Saves.Count - 1;
+            Log.Write($"save {Saves.Count} ({name}) in {w.ElapsedMilliseconds} ms: {state.Objects} objects, {state.OwnObjects} its own, {state.Textures} textures, " +
+                      $"{state.SoundsPlaying} sounds, music {state.Music}; {GC.GetTotalMemory(false) / 1048576} MB");
+            Say($"Saved: {name}");
             SkipTime(game);
         }
 
@@ -292,29 +293,28 @@ namespace TmntSavestates
 
         static void TryLoad(Game game)
         {
-            int slot = _loadWanted;
-            var s = _slots[slot];
-            if (s.State == null || Online)
+            var s = _loadWanted;
+            if (Online)
             {
-                _loadWanted = -1;
-                Say(Online ? "No savestates in online games" : $"Slot {slot + 1} is empty");
+                _loadWanted = null;
+                Say("No savestates in online games");
                 return;
             }
             if (!Savestate.CanLoad) // (as soon as the game's done loading)
             {
                 if (_clock.Elapsed.TotalSeconds < _loadGivesUp)
                     return;
-                _loadWanted = -1;
+                _loadWanted = null;
                 Say("The game is still loading");
                 return;
             }
-            _loadWanted = -1;
+            _loadWanted = null;
             var w = Stopwatch.StartNew();
             s.State.Load();
             if (_held) // (the overlay's open: what the state has playing waits too)
                 Sound.Hush();
-            Log.Write($"loaded slot {slot + 1} ({s.Name}) in {w.ElapsedMilliseconds} ms; textures kept {Resources.Count}, {Resources.Waiting} of them for states only");
-            Say($"Loaded slot {slot + 1}");
+            Log.Write($"loaded {Saves.IndexOf(s) + 1} ({s.Name}) in {w.ElapsedMilliseconds} ms; textures kept {Resources.Count}, {Resources.Waiting} of them for states only");
+            Say($"Loaded: {s.Name}");
             SkipTime(game);
         }
 
@@ -375,7 +375,7 @@ namespace TmntSavestates
 
         static void AfterRender()
         {
-            if (_message == null || _clock.Elapsed.TotalSeconds > _messageUntil)
+            if (_message == null || Overlay.Open || _clock.Elapsed.TotalSeconds > _messageUntil)
                 return;
             var r = Renderer.Singleton;
             if (_font < 0)

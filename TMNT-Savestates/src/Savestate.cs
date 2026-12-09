@@ -10,22 +10,56 @@ namespace TmntSavestates
 {
     /// <summary>The game at one moment, between two of its updates: every object of its own, each with a copy of its
     /// contents. Loading puts the contents back into the very same objects, so everything that refers to them still does.
-    /// Made and loaded on the game's main thread, when nothing is loading.</summary>
+    /// Made and loaded on the game's main thread, when nothing is loading.
+    /// Nearly all of it is the same from one moment to the next: the first state of a place has everything, the others of that
+    /// place only what's different from it.</summary>
     sealed class Savestate
     {
+        /// <summary>Objects and their copies.</summary>
+        sealed class Part
+        {
+            public readonly List<object> Objects = new List<object>(), Copies = new List<object>();
+            public readonly List<TypePlan> Plans = new List<TypePlan>();
+
+            public void Add(object o, TypePlan plan)
+            {
+                Objects.Add(o);
+                Plans.Add(plan);
+                Copies.Add(plan.Copy(o));
+            }
+
+            public void Trim()
+            {
+                Objects.TrimExcess();
+                Copies.TrimExcess();
+                Plans.TrimExcess();
+            }
+        }
+
+        /// <summary>A first state's everything.</summary>
+        sealed class Whole
+        {
+            public readonly Part All = new Part();
+            public List<object> Contexts; // (the place: the very stage or menu, this visit to it)
+        }
+
+        static readonly List<WeakReference<Whole>> _wholes = new List<WeakReference<Whole>>(); // (the latest last)
+
         static Policy _policy;
         static readonly Dictionary<Type, TypePlan> _plans = new Dictionary<Type, TypePlan>();
         static FieldInfo[] _statics;
 
-        readonly object[] _objects, _copies;
-        readonly TypePlan[] _objectPlans;
+        readonly Whole _whole;
+        readonly int[] _not; // (the ones of the whole this state doesn't have, or has otherwise; in order)
+        readonly Part _own = new Part(); // (those it has otherwise, and more)
         readonly KeyValuePair<FieldInfo, object>[] _staticValues;
         readonly object[] _resources;
         readonly List<Content> _contents;
         readonly List<object> _contexts;
         readonly Sound _sound;
 
-        public int Objects => _objects.Length;
+        public int Objects => _whole.All.Objects.Count - _not.Length + _own.Objects.Count;
+        public int OwnObjects => _own.Objects.Count;
         public string Music => _sound.Music;
         public int SoundsPlaying => _sound.Playing;
         public int Textures => _resources.Length;
@@ -118,7 +152,11 @@ namespace TmntSavestates
             var done = new HashSet<TypePlan>();
             for (int i = 0; i < w.Count; i++)
                 if (w.Plans[i].Saved && done.Add(w.Plans[i]))
-                    w.Plans[i].Restore(w.Objects[i], w.Plans[i].Copy(w.Objects[i]));
+                {
+                    var copy = w.Plans[i].Copy(w.Objects[i]);
+                    w.Plans[i].Same(w.Objects[i], copy);
+                    w.Plans[i].Restore(w.Objects[i], copy);
+                }
         });
 
         Savestate()
@@ -126,32 +164,68 @@ namespace TmntSavestates
             var managers = Content.Managers();
             managers.Add(ContextManager.Singleton.GlobalContentManager);
             var w = Walk(managers, out _staticValues);
-            int saved = 0;
-            for (int i = 0; i < w.Count; i++)
-                if (w.Plans[i].Saved)
-                    saved++;
-            _objects = new object[saved];
-            _copies = new object[saved];
-            _objectPlans = new TypePlan[saved];
-            var resources = new List<object>();
-            for (int i = 0, n = 0; i < w.Count; i++)
+            _contexts = Content.Contexts();
+            _whole = Find(_contexts);
+            if (_whole != null)
+                _not = Compare(w, _whole, _own);
+            if (_whole == null || _own.Objects.Count > _whole.All.Objects.Count / 4) // (too little left in common)
             {
-                var p = w.Plans[i];
-                if (p.Resource)
-                    resources.Add(w.Objects[i]);
-                if (!p.Saved)
-                    continue;
-                _objects[n] = w.Objects[i];
-                _objectPlans[n] = p;
-                _copies[n++] = p.Copy(w.Objects[i]);
+                _whole = new Whole { Contexts = _contexts };
+                for (int i = 0; i < w.Count; i++)
+                    if (w.Plans[i].Saved)
+                        _whole.All.Add(w.Objects[i], w.Plans[i]);
+                _whole.All.Trim();
+                _not = new int[0];
+                _own = new Part();
+                _wholes.RemoveAll(r => !r.TryGetTarget(out _));
+                _wholes.Add(new WeakReference<Whole>(_whole));
             }
+            _own.Trim();
+            var resources = new List<object>();
+            for (int i = 0; i < w.Count; i++)
+                if (w.Plans[i].Resource)
+                    resources.Add(w.Objects[i]);
             _resources = resources.ToArray();
             Resources.Keep(_resources);
             _contents = managers.ConvertAll(m => new Content(m));
-            _contexts = Content.Contexts();
             _onDeviceReset = _deviceReset(Device);
             _window = Window;
             _sound = new Sound();
+        }
+
+        // The latest whole made in the same place
+        static Whole Find(List<object> contexts)
+        {
+            for (int i = _wholes.Count - 1; i >= 0; i--)
+                if (_wholes[i].TryGetTarget(out var whole) && whole.Contexts.Count == contexts.Count &&
+                    whole.Contexts.Zip(contexts, ReferenceEquals).All(same => same))
+                    return whole;
+            return null;
+        }
+
+        // What there is now that isn't in the whole as it is now goes to own; which of the whole's don't count
+        static int[] Compare(Walker now, Whole whole, Part own)
+        {
+            var not = new List<int>();
+            var met = new bool[now.Count];
+            var all = whole.All;
+            for (int k = 0; k < all.Objects.Count; k++)
+            {
+                var o = all.Objects[k];
+                int i = now.IndexOf(o);
+                if (i >= 0)
+                {
+                    met[i] = true;
+                    if (all.Plans[k].Same(o, all.Copies[k]))
+                        continue;
+                    own.Add(o, all.Plans[k]);
+                }
+                not.Add(k);
+            }
+            for (int i = 0; i < now.Count; i++)
+                if (!met[i] && now.Plans[i].Saved)
+                    own.Add(now.Objects[i], now.Plans[i]);
+            return not.ToArray();
         }
 
         void Restore()
@@ -159,8 +233,14 @@ namespace TmntSavestates
             var before = Content.Managers();
             var targets = LeftBehind();
             _sound.RestoreEffects();
-            for (int i = 0; i < _objects.Length; i++)
-                _objectPlans[i].Restore(_objects[i], _copies[i]);
+            var all = _whole.All;
+            for (int k = 0, n = 0; k < all.Objects.Count; k++)
+                if (n < _not.Length && _not[n] == k)
+                    n++;
+                else
+                    all.Plans[k].Restore(all.Objects[k], all.Copies[k]);
+            for (int k = 0; k < _own.Objects.Count; k++)
+                _own.Plans[k].Restore(_own.Objects[k], _own.Copies[k]);
             foreach (var s in _staticValues)
                 s.Key.SetValue(null, s.Value);
             foreach (var c in _contents)

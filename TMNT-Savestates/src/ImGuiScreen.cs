@@ -17,6 +17,9 @@ namespace TmntSavestates
         [DllImport("kernel32", CharSet = CharSet.Unicode, SetLastError = true)]
         static extern IntPtr LoadLibrary(string path);
 
+        [DllImport("user32")]
+        static extern uint GetDoubleClickTime();
+
         static readonly VertexDeclaration Vertices = new VertexDeclaration(sizeof(ImDrawVert),
             new VertexElement(0, VertexElementFormat.Vector2, VertexElementUsage.Position, 0),
             new VertexElement(8, VertexElementFormat.Vector2, VertexElementUsage.TextureCoordinate, 0),
@@ -53,6 +56,7 @@ namespace TmntSavestates
             io.NativePtr->IniFilename = null; // (nothing of its own on the disk)
             io.ConfigFlags |= ImGuiConfigFlags.NavEnableKeyboard | ImGuiConfigFlags.NavEnableGamepad;
             io.BackendFlags |= ImGuiBackendFlags.HasGamepad | ImGuiBackendFlags.RendererHasVtxOffset;
+            io.MouseDoubleClickTime = GetDoubleClickTime() / 1000f; // (as it's set in Windows)
             io.MouseDrawCursor = true; // (the game hides the mouse's, or draws its own)
             _wheel = Mouse.GetState().ScrollWheelValue;
         }

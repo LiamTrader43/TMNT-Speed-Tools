@@ -21,7 +21,7 @@ namespace TmntSavestates
     //   hold K              release K                                  shot NAME   the game's picture
     //   note TEXT           mark (where things are)                    play        the player in control
     //   goto K N            K pressed every 20 updates until context N
-    //   mouse X Y           click (there)                              (in the window's pixels)
+    //   mouse X Y           click, double (there)                      (in the window's pixels)
     //   quit
     static class SelfTest
     {
@@ -118,9 +118,11 @@ namespace TmntSavestates
         }
 
         static int _mouseX, _mouseY, _clickLeft;
+        static readonly System.Diagnostics.Stopwatch _double = new System.Diagnostics.Stopwatch();
         static bool MouseNow(ref MouseState __result)
         {
-            __result = new MouseState(_mouseX, _mouseY, 0, _clickLeft > 0 ? ButtonState.Pressed : ButtonState.Released, 0, 0, 0, 0);
+            double t = _double.Elapsed.TotalMilliseconds; // (double: down for 70 ms, up for 70, down for 70)
+            __result = new MouseState(_mouseX, _mouseY, 0, _clickLeft > 0 || _double.IsRunning && (t < 70 || t > 140 && t < 210) ? ButtonState.Pressed : ButtonState.Released, 0, 0, 0, 0);
             return false;
         }
 
@@ -207,9 +209,19 @@ namespace TmntSavestates
                     break;
                 case "mouse": _mouseX = int.Parse(p[1]); _mouseY = int.Parse(p[2]); break;
                 case "click": _clickLeft = 20; break;
+                case "double":
+                    if (!_double.IsRunning) _double.Restart();
+                    done = _double.ElapsedMilliseconds > 300;
+                    if (done) _double.Reset();
+                    break;
                 case "pad": _pad = p[1]; _padLeft = 20; break;
                 case "lives": foreach (Paris.Game.System.GamePlayerInfo i in Paris.Engine.System.PlayerManager.Singleton.Players) i.Lives = int.Parse(p[1]); break;
                 case "clear": Paris.Engine.Messaging.MessageSystem.Singleton.SendMessage(null, 75, null, false, false); break; // (the stage's end)
+                case "saves": // (that many more, one every 7 updates)
+                    done = _waited > int.Parse(p[1]) * 7;
+                    if (!done && _waited % 7 == 0) Mod.WantSave();
+                    _waited = Math.Min(_waited, 60 * 60 * 7);
+                    break;
                 case "join": // (a second player, on a controller that does nothing: join <character>)
                     Paris.Engine.System.PlayerManager.Singleton.AddPlayer(Paris.System.Input.ParisInputType.Controller1, 0);
                     ((Paris.Game.System.GamePlayerInfo)Paris.Engine.System.PlayerManager.Singleton.Players.Last()).SelectedCharacter = byte.Parse(p[1]);
@@ -246,7 +258,7 @@ namespace TmntSavestates
                 _at++;
                 _waited = 0;
             }
-            else if (_waited > 60 * 60)
+            else if (_waited > 60 * 60 && p[0] != "saves")
             {
                 Log.Write($"self-test: STUCK at {_script[_at]} [{Context}] {cm?.State}");
                 _shot = "stuck";

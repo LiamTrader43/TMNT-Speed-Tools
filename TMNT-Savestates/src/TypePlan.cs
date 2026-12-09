@@ -17,6 +17,8 @@ namespace TmntSavestates
         public Action<object, Walker> Visit;
         /// <summary>Copies every saved field from the second object to the first (null for arrays).</summary>
         public Action<object, object> CopyFields;
+        Func<object, object, bool> _same; // (null: no telling, so never)
+
         /// <summary>A GPU or sound resource: never copied, but it must outlive the states that refer to it.</summary>
         public bool Resource;
 
@@ -38,6 +40,8 @@ namespace TmntSavestates
             {
                 plan.Saved = policy.Saves(type);
                 var element = type.GetElementType();
+                if (plan.Saved && type.GetArrayRank() == 1 && Comparable(element))
+                    plan._same = ArrayComparer(type, element);
                 if (policy.Packed(element) && type.GetArrayRank() == 1)
                 {
                     plan.MakePacked(type, element);
@@ -60,7 +64,12 @@ namespace TmntSavestates
                         fields.Add(f);
             plan.Visit = ObjectVisitor(type, fields, policy);
             if (plan.Saved)
-                plan.CopyFields = Copier(type, fields.FindAll(policy.FieldSaved));
+            {
+                var saved = fields.FindAll(policy.FieldSaved);
+                plan.CopyFields = Copier(type, saved);
+                if (saved.TrueForAll(f => !f.IsDefined(typeof(FixedBufferAttribute), false) && Comparable(f.FieldType)))
+                    plan._same = ObjectComparer(type, saved);
+            }
             return plan;
         }
 
@@ -246,6 +255,158 @@ namespace TmntSavestates
         static readonly Func<object, object> _clone =
             (Func<object, object>)Delegate.CreateDelegate(typeof(Func<object, object>),
                 typeof(object).GetMethod("MemberwiseClone", BindingFlags.Instance | BindingFlags.NonPublic));
+
+        // ---- Comparing an object with its copy: every field, bit by bit (two floats can be equal and not the same) ----
+
+        static readonly Dictionary<Type, bool> _comparable = new Dictionary<Type, bool>();
+
+        // (a struct's fields are all there is to it, unless it has a buffer inside)
+        static bool Comparable(Type t)
+        {
+            if (!t.IsValueType || t.IsPrimitive || t.IsEnum)
+                return true;
+            if (_comparable.TryGetValue(t, out bool yes))
+                return yes;
+            yes = !t.IsDefined(typeof(UnsafeValueTypeAttribute), false);
+            foreach (var f in t.GetFields(Declared))
+                yes &= !f.IsDefined(typeof(FixedBufferAttribute), false) && Comparable(f.FieldType);
+            return _comparable[t] = yes;
+        }
+
+        static DynamicMethod CompareMethod(Type type) =>
+            new DynamicMethod("same " + type.Name, typeof(bool), new[] { typeof(object), typeof(object) }, typeof(TypePlan).Module, true);
+
+        static Func<object, object, bool> ObjectComparer(Type type, List<FieldInfo> fields)
+        {
+            var method = CompareMethod(type);
+            var il = method.GetILGenerator();
+            var differ = il.DefineLabel();
+            var local = type.IsValueType ? type.MakeByRefType() : type;
+            LocalBuilder a = il.DeclareLocal(local), b = il.DeclareLocal(local);
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(type.IsValueType ? OpCodes.Unbox : OpCodes.Castclass, type);
+            il.Emit(OpCodes.Stloc, a);
+            il.Emit(OpCodes.Ldarg_1);
+            il.Emit(type.IsValueType ? OpCodes.Unbox : OpCodes.Castclass, type);
+            il.Emit(OpCodes.Stloc, b);
+            foreach (var f in fields)
+                EmitSame(il, f, () => il.Emit(OpCodes.Ldloc, a), () => il.Emit(OpCodes.Ldloc, b), differ);
+            EndCompare(il, differ);
+            return (Func<object, object, bool>)method.CreateDelegate(typeof(Func<object, object, bool>));
+        }
+
+        static void EndCompare(ILGenerator il, Label differ)
+        {
+            il.Emit(OpCodes.Ldc_I4_1);
+            il.Emit(OpCodes.Ret);
+            il.MarkLabel(differ);
+            il.Emit(OpCodes.Ldc_I4_0);
+            il.Emit(OpCodes.Ret);
+        }
+
+        static void EmitSame(ILGenerator il, FieldInfo f, Action a, Action b, Label differ)
+        {
+            var t = f.FieldType;
+            if (t.IsValueType && !t.IsPrimitive && !t.IsEnum)
+            {
+                foreach (var inner in t.GetFields(Declared))
+                    EmitSame(il, inner, () => { a(); il.Emit(OpCodes.Ldflda, f); }, () => { b(); il.Emit(OpCodes.Ldflda, f); }, differ);
+                return;
+            }
+            foreach (var owner in new[] { a, b })
+            {
+                owner();
+                if (t == typeof(float) || t == typeof(double))
+                {
+                    il.Emit(OpCodes.Ldflda, f);
+                    il.Emit(t == typeof(float) ? OpCodes.Ldind_I4 : OpCodes.Ldind_I8);
+                }
+                else
+                    il.Emit(OpCodes.Ldfld, f);
+            }
+            il.Emit(OpCodes.Bne_Un, differ);
+        }
+
+        static Func<object, object, bool> ArrayComparer(Type type, Type element)
+        {
+            var method = CompareMethod(type);
+            var il = method.GetILGenerator();
+            Label test = il.DefineLabel(), body = il.DefineLabel(), differ = il.DefineLabel();
+            LocalBuilder a = il.DeclareLocal(type), b = il.DeclareLocal(type), i = il.DeclareLocal(typeof(int));
+            il.Emit(OpCodes.Ldarg_0);
+            il.Emit(OpCodes.Castclass, type);
+            il.Emit(OpCodes.Stloc, a);
+            il.Emit(OpCodes.Ldarg_1);
+            il.Emit(OpCodes.Castclass, type);
+            il.Emit(OpCodes.Stloc, b);
+            il.Emit(OpCodes.Br, test);
+            il.MarkLabel(body);
+            if (element.IsValueType && !element.IsPrimitive && !element.IsEnum)
+            {
+                LocalBuilder x = il.DeclareLocal(element.MakeByRefType()), y = il.DeclareLocal(element.MakeByRefType());
+                foreach (var (array, item) in new[] { (a, x), (b, y) })
+                {
+                    il.Emit(OpCodes.Ldloc, array);
+                    il.Emit(OpCodes.Ldloc, i);
+                    il.Emit(OpCodes.Ldelema, element);
+                    il.Emit(OpCodes.Stloc, item);
+                }
+                foreach (var f in element.GetFields(Declared))
+                    EmitSame(il, f, () => il.Emit(OpCodes.Ldloc, x), () => il.Emit(OpCodes.Ldloc, y), differ);
+            }
+            else
+            {
+                foreach (var array in new[] { a, b })
+                {
+                    il.Emit(OpCodes.Ldloc, array);
+                    il.Emit(OpCodes.Ldloc, i);
+                    if (element == typeof(float) || element == typeof(double))
+                    {
+                        il.Emit(OpCodes.Ldelema, element);
+                        il.Emit(element == typeof(float) ? OpCodes.Ldind_I4 : OpCodes.Ldind_I8);
+                    }
+                    else if (element.IsValueType)
+                        il.Emit(OpCodes.Ldelem, element);
+                    else
+                        il.Emit(OpCodes.Ldelem_Ref);
+                }
+                il.Emit(OpCodes.Bne_Un, differ);
+            }
+            il.Emit(OpCodes.Ldloc, i);
+            il.Emit(OpCodes.Ldc_I4_1);
+            il.Emit(OpCodes.Add);
+            il.Emit(OpCodes.Stloc, i);
+            il.MarkLabel(test);
+            il.Emit(OpCodes.Ldloc, i);
+            il.Emit(OpCodes.Ldloc, a);
+            il.Emit(OpCodes.Ldlen);
+            il.Emit(OpCodes.Conv_I4);
+            il.Emit(OpCodes.Blt, body);
+            EndCompare(il, differ);
+            return (Func<object, object, bool>)method.CreateDelegate(typeof(Func<object, object, bool>));
+        }
+
+        static int[] _scratch = new int[4096];
+
+        /// <summary>The object's contents are exactly what they are in its copy.</summary>
+        public bool Same(object o, object copy)
+        {
+            if (copy is PackedArray packed)
+            {
+                if (_same == null || !_same(o, packed.Elements))
+                    return false;
+                int n = packed.Values.Length;
+                if (_scratch.Length < n)
+                    _scratch = new int[n * 2];
+                Array.Clear(_scratch, 0, n); // (elements that aren't there have no values)
+                _pack(o, _scratch);
+                for (int i = 0; i < n; i++)
+                    if (_scratch[i] != packed.Values[i])
+                        return false;
+                return true;
+            }
+            return _same != null && _same(o, copy);
+        }
 
         // ---- Arrays of small plain objects (a map's tiles): the array and all of their values in one go ----
 
