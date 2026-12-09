@@ -21,14 +21,14 @@ namespace TmntSavestates
         internal sealed class Save
         {
             public Savestate State;
-            public string Name;
+            public string Name, Place; // (Episode 3)
+            public double Time; // (in the episode, in seconds; -1: not in one)
             public Texture2D Picture;
         }
 
-        /// <summary>As many as are made, the oldest first; and which of them is picked (-1: there's none).</summary>
+        /// <summary>As many as are made, the oldest first; and which of them is picked (null: there's none).</summary>
         internal static readonly List<Save> Saves = new List<Save>();
-        internal static int Current = -1;
-        static Save Picked => Current >= 0 && Current < Saves.Count ? Saves[Current] : null;
+        internal static Save Picked;
 
         static Settings _settings;
         static readonly Dictionary<string, Keys> _keys = new Dictionary<string, Keys>(); // (by their names in savestates.ini)
@@ -203,7 +203,11 @@ namespace TmntSavestates
             }
         }
 
-        static void AfterDraw(Game __instance) => Overlay.Draw(__instance);
+        static void AfterDraw(Game __instance)
+        {
+            Gallery.Refresh(__instance.GraphicsDevice);
+            Overlay.Draw(__instance);
+        }
 
         static void Shortcuts(Game game)
         {
@@ -237,15 +241,27 @@ namespace TmntSavestates
             else if (overlay)
                 Overlay.Toggle();
             if (move != 0)
-            {
-                if (Saves.Count > 0)
-                    Current = (Current + Math.Sign(move) + Saves.Count) % Saves.Count;
-                Say(Saves.Count > 0 ? $"{Current + 1} of {Saves.Count}: {Picked.Name}" : $"No saves yet: {_keys["save"]} makes one");
-            }
+                Move(Math.Sign(move));
             if (save)
                 _saveWanted = true;
             else if (load)
                 WantLoad();
+        }
+
+        // To the next one or the one before, as the overlay shows them
+        static void Move(int by)
+        {
+            Gallery.Arrange();
+            var shown = Gallery.Shown;
+            if (shown.Count == 0)
+            {
+                Say(Saves.Count > 0 ? "The filter hides all saves" : $"No saves yet: {_keys["save"]} makes one");
+                return;
+            }
+            int at = shown.IndexOf(Picked);
+            at = at < 0 ? 0 : (at + by + shown.Count) % shown.Count;
+            Picked = shown[at];
+            Say($"{at + 1} of {shown.Count}: {Picked.Name}");
         }
 
         static int Side(GamePadState s) => s.ThumbSticks.Right.X > 0.6f ? 1 : s.ThumbSticks.Right.X < -0.6f ? -1 : 0;
@@ -257,8 +273,11 @@ namespace TmntSavestates
             var s = Picked;
             if (s == null)
                 return;
-            Saves.RemoveAt(Current);
-            Current = Math.Min(Current, Saves.Count - 1);
+            Gallery.Arrange();
+            var shown = Gallery.Shown;
+            int at = shown.IndexOf(s);
+            Picked = at >= 0 && shown.Count > 1 ? shown[at + 1 < shown.Count ? at + 1 : at - 1] : Saves.LastOrDefault(x => x != s);
+            Saves.Remove(s);
             s.State.Drop();
             s.Picture?.Dispose();
             Say($"Deleted {s.Name}");
@@ -273,11 +292,12 @@ namespace TmntSavestates
             }
             var w = Stopwatch.StartNew();
             var state = Savestate.Make();
-            string name = Describe(), first = name;
+            string place = Describe(out double time), first = time >= 0 ? $"{place}, {TimeSpan.FromSeconds(time):m\\:ss}" : place, name = first;
             for (int n = 2; Saves.Exists(x => x.Name == name); n++)
                 name = $"{first} ({n})";
-            Saves.Add(new Save { State = state, Name = name, Picture = Picture(game.GraphicsDevice) });
-            Current = Saves.Count - 1;
+            Picked = new Save { State = state, Name = name, Place = place, Time = time, Picture = Picture(game.GraphicsDevice) };
+            Saves.Add(Picked);
+            Gallery.Reveal(Picked);
             Log.Write($"save {Saves.Count} ({name}) in {w.ElapsedMilliseconds} ms: {state.Objects} objects, {state.OwnObjects} its own, {state.Textures} textures, " +
                       $"{state.SoundsPlaying} sounds, music {state.Music}; {GC.GetTotalMemory(false) / 1048576} MB");
             Say($"Saved: {name}");
@@ -357,12 +377,16 @@ namespace TmntSavestates
             catch (Exception e) { Log.Write(e.ToString()); }
         }
 
-        static string Describe()
+        static string Describe(out double time)
         {
+            time = -1;
             var info = GameInfo.Singleton;
             var context = ContextManager.Singleton.CurrentContext;
             if (context is Paris.Game.System.Stage && info.CurrentStageData != null)
-                return $"Episode {info.CurrentStageData.Index}, {TimeSpan.FromSeconds(info.TimeInStage):m\\:ss}";
+            {
+                time = info.TimeInStage;
+                return $"Episode {info.CurrentStageData.Index}";
+            }
             if (context is Paris.Game.System.SurvivalContext)
                 return "Survival";
             // ("Paris.Game.Menu.MainMenu": Main menu)

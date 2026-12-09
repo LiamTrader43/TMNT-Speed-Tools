@@ -201,16 +201,7 @@ namespace TmntSavestates
             var data = ImGui.GetDrawData();
             if (data.TotalVtxCount == 0)
                 return;
-            // (the game sets most of this up each time it draws, but not all: put back after)
-            var blend = _device.BlendState;
-            var depth = _device.DepthStencilState;
-            var raster = _device.RasterizerState;
-            var sampler = _device.SamplerStates[0];
-            var texture = _device.Textures[0];
-            var viewport = _device.Viewport;
-            var scissor = _device.ScissorRectangle;
-            var indices = _device.Indices;
-            try
+            Over(_device, () =>
             {
                 Fill(data);
                 int w = _device.PresentationParameters.BackBufferWidth, h = _device.PresentationParameters.BackBufferHeight;
@@ -221,18 +212,32 @@ namespace TmntSavestates
                 _device.SamplerStates[0] = SamplerState.LinearClamp;
                 _effect.Projection = Matrix.CreateOrthographicOffCenter(0, w, h, 0, -1, 1);
                 Draw(data, w, h);
-            }
+            });
+        }
+
+        // (the game sets most of this up each time it draws, but not all: put back after)
+        public static void Over(GraphicsDevice device, Action draw)
+        {
+            var blend = device.BlendState;
+            var depth = device.DepthStencilState;
+            var raster = device.RasterizerState;
+            var sampler = device.SamplerStates[0];
+            var texture = device.Textures[0];
+            var viewport = device.Viewport;
+            var scissor = device.ScissorRectangle;
+            var indices = device.Indices;
+            try { draw(); }
             finally
             {
-                _device.SetVertexBuffer(null);
-                _device.Indices = indices;
-                _device.ScissorRectangle = scissor;
-                _device.Viewport = viewport;
-                _device.Textures[0] = texture;
-                _device.SamplerStates[0] = sampler;
-                _device.RasterizerState = raster;
-                _device.DepthStencilState = depth;
-                _device.BlendState = blend;
+                device.SetVertexBuffer(null);
+                device.Indices = indices;
+                device.ScissorRectangle = scissor;
+                device.Viewport = viewport;
+                device.Textures[0] = texture;
+                device.SamplerStates[0] = sampler;
+                device.RasterizerState = raster;
+                device.DepthStencilState = depth;
+                device.BlendState = blend;
             }
         }
 

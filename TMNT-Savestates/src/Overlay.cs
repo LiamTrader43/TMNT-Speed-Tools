@@ -17,17 +17,19 @@ namespace TmntSavestates
         static string _binding, _refused; // (the shortcut waiting for its new key; why the last one wasn't taken)
         static KeyboardState _oldKeys;
         static int _settling; // (frames until ImGui's focus is where _focus put it)
-        static int _shown = -1; // (the picked save, as it was left here)
+        static Mod.Save _shown; // (the picked save, as it was left here)
         static Mod.Save _deleting; // (Delete's been clicked once)
         static Mod.Save _renaming;
         static string _newName;
         static bool _nameReady; // (its field has the keyboard)
+        static bool _searching, _listOpen, _closeList; // (the search field has it; one of the lists above the saves is open, is to close)
+        static int _searchField; // (another number is another field: the keyboard leaves the old one)
         static V2 _centredIn;
 
         public static bool Open { get; private set; }
 
         /// <summary>The keys are wanted here, not for the shortcuts.</summary>
-        public static bool TakesKeys => Open && (_binding != null || _renaming != null);
+        public static bool TakesKeys => Open && (_binding != null || _renaming != null || _searching);
 
         /// <summary>The game is to stand still: the window's open, or what closed it is still held down (the game would take
         /// that click or button as meant for it).</summary>
@@ -71,6 +73,8 @@ namespace TmntSavestates
             if (_renaming != null) // (closed with the mouse: the name as far as it's typed)
                 Mod.Rename(_renaming, _newName);
             _renaming = null;
+            _searching = _listOpen = _closeList = false;
+            _searchField++;
             if (!Open)
                 _screen?.Leave();
             _focus = Open;
@@ -121,6 +125,16 @@ namespace TmntSavestates
                     _renaming = null;
                     _focus = true;
                 }
+                return;
+            }
+            if (_searching || _listOpen)
+            {
+                if (cancel && _searching)
+                {
+                    _searchField++;
+                    _focus = true;
+                }
+                _closeList = cancel && _listOpen;
                 return;
             }
             if (_binding == null)
@@ -217,8 +231,18 @@ namespace TmntSavestates
 
         static void Saves(float em)
         {
-            var saves = Mod.Saves;
-            if (Mod.Current != _shown) // (a new one, or a shortcut's picked another meanwhile)
+            float gap = ImGui.GetStyle().ItemSpacing.X;
+            bool toSaves = Filters(gap);
+            _toFilters = false;
+            if (!ImGui.IsMouseDown(ImGuiMouseButton.Left) || Gallery.Shown.Exists(s => !Mod.Saves.Contains(s))) // (not under a click)
+                Gallery.Arrange();
+            var saves = Gallery.Shown;
+            if (saves.Count > 0 && !saves.Contains(Mod.Picked)) // (filtered out)
+            {
+                Mod.Picked = _shown = saves[0];
+                _scroll = true;
+            }
+            if (Mod.Picked != _shown || toSaves && saves.Count > 0) // (a new one, or a shortcut's picked another meanwhile)
                 _focus = true;
             if (_focus)
                 _settling = Settling;
@@ -230,8 +254,8 @@ namespace TmntSavestates
             float bottom = ImGui.GetFrameHeight() + ImGui.GetTextLineHeight() + ImGui.GetStyle().ItemSpacing.Y * 2;
             ImGui.BeginChild("saves", new V2(0, -bottom));
             if (saves.Count == 0)
-                ImGui.TextColored(Faint, "No saves yet.");
-            float gap = ImGui.GetStyle().ItemSpacing.X, w = (float)Math.Floor((ImGui.GetContentRegionAvail().X - gap * (Across - 1)) / Across);
+                ImGui.TextColored(Faint, Mod.Saves.Count == 0 ? "No saves yet." : "No saves match.");
+            float w = (float)Math.Floor((ImGui.GetContentRegionAvail().X - gap * (Across - 1)) / Across);
             for (int i = 0; i < saves.Count; i++)
             {
                 if (i % Across != 0)
@@ -239,7 +263,8 @@ namespace TmntSavestates
                 toButtons |= Cell(saves[i], i, w, em);
             }
             ImGui.EndChild();
-            _shown = Mod.Current;
+            _shown = Mod.Picked;
+            _scroll = false;
 
             // New save, load, rename, delete
             var button = new V2((ImGui.GetContentRegionAvail().X - gap * 3) / 4, 0);
@@ -249,14 +274,14 @@ namespace TmntSavestates
             // (with no saves there's nothing else for Enter or A to mean; ImGui itself only listens to them once the arrows
             // have been used)
             if (ImGui.Button("New save", button) ||
-                saves.Count == 0 && why == null && !ImGui.GetIO().NavVisible && Entered)
+                Mod.Saves.Count == 0 && why == null && !ImGui.GetIO().NavVisible && Entered)
                 Mod.WantSave();
             ImGui.EndDisabled();
             back |= ImGui.IsItemFocused();
             if (why != null && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
                 ImGui.SetTooltip(why);
             ImGui.SameLine();
-            var picked = Mod.Current >= 0 ? saves[Mod.Current] : null;
+            var picked = saves.Contains(Mod.Picked) ? Mod.Picked : null;
             ImGui.BeginDisabled(picked == null);
             if (toButtons)
             {
@@ -290,12 +315,79 @@ namespace TmntSavestates
                 _focus = true; // (up to the picked save)
 
             ImGui.TextColored(Faint, $"The game is paused. Press {Mod.KeyOf("overlay")} or Esc to play on.");
-            if (saves.Count > 0)
+            int all = Mod.Saves.Count;
+            if (all > 0)
             {
-                string count = saves.Count == 1 ? "1 save" : saves.Count + " saves";
+                string count = (saves.Count < all ? $"{saves.Count} of " : "") + (all == 1 ? "1 save" : all + " saves");
                 ImGui.SameLine(ImGui.GetWindowWidth() - ImGui.CalcTextSize(count).X - ImGui.GetStyle().WindowPadding.X);
                 ImGui.TextColored(Faint, count);
             }
+        }
+
+        static bool _toFilters, _scroll;
+
+        // Above the saves: from where, in what order, and what's in their names. Whether the arrows go on from here to the saves
+        static bool Filters(float gap)
+        {
+            float w = (ImGui.GetContentRegionAvail().X - gap * 3) / 4;
+            bool here = false;
+            _listOpen = false;
+            if (_toFilters)
+            {
+                ImGui.SetKeyboardFocusHere();
+                ImGui.SetNavCursorVisible(true);
+            }
+            if (List("##place", Gallery.Place ?? "All places", w, ref here))
+            {
+                if (Choice("All places", Gallery.Place == null))
+                    Gallery.Place = null;
+                foreach (string place in Gallery.Places)
+                    if (Choice(place, place == Gallery.Place))
+                        Gallery.Place = place;
+                ImGui.EndCombo();
+            }
+            ImGui.SameLine();
+            if (List("##order", Gallery.Orders[Gallery.Order], w, ref here))
+            {
+                for (int i = 0; i < Gallery.Orders.Length; i++)
+                    if (Choice(Gallery.Orders[i], i == Gallery.Order))
+                    {
+                        Gallery.Order = i;
+                        _scroll = true;
+                    }
+                ImGui.EndCombo();
+            }
+            ImGui.SameLine();
+            ImGui.SetNextItemWidth(-1);
+            bool entered = ImGui.InputTextWithHint("##search" + _searchField, "Search names", ref Gallery.Search, 60, ImGuiInputTextFlags.EnterReturnsTrue);
+            _searching = ImGui.IsItemActive();
+            here |= ImGui.IsItemFocused() && !_searching;
+            _closeList = false;
+            return entered || here && !_listOpen && Pressed(ImGuiKey.DownArrow, ImGuiKey.GamepadDpadDown);
+        }
+
+        // (the arrows start from what's chosen now)
+        static bool Choice(string label, bool now)
+        {
+            bool chosen = ImGui.Selectable(label, now);
+            if (now)
+                ImGui.SetItemDefaultFocus();
+            return chosen;
+        }
+
+        static bool List(string id, string now, float w, ref bool here)
+        {
+            ImGui.SetNextItemWidth(w);
+            bool open = ImGui.BeginCombo(id, now, ImGuiComboFlags.HeightLarge);
+            if (open)
+            {
+                _listOpen = true;
+                if (_closeList)
+                    ImGui.CloseCurrentPopup();
+            }
+            else
+                here |= ImGui.IsItemFocused();
+            return open;
         }
 
         // A save: its picture, its name below. Whether the arrows go on from it to the buttons
@@ -303,7 +395,7 @@ namespace TmntSavestates
         {
             float edge = (float)Math.Round(em * 0.25f), h = (float)Math.Floor((w - edge * 2) * 9 / 16);
             var size = new V2(w, h + em * 1.4f + edge * 2);
-            bool focus = Focusing && i == Mod.Current; // (the arrows and the D-pad start from the picked one)
+            bool picked = save == Mod.Picked, focus = Focusing && picked; // (the arrows and the D-pad start from the picked one)
             if (focus && _renaming == null)
                 ImGui.SetKeyboardFocusHere();
             bool renaming = save == _renaming;
@@ -313,23 +405,24 @@ namespace TmntSavestates
                 ImGui.SetNextItemAllowOverlap();
             // (its box grows by half the spacing, and the D-pad loses its place when that's out of the window)
             ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, V2.Zero);
-            bool clicked = ImGui.Selectable("##" + i, i == Mod.Current, ImGuiSelectableFlags.AllowDoubleClick, size);
+            bool clicked = ImGui.Selectable("##" + Mod.Saves.IndexOf(save), picked, ImGuiSelectableFlags.AllowDoubleClick, size);
             ImGui.PopStyleVar();
             if (clicked)
             {
-                Mod.Current = i;
+                Mod.Picked = save;
                 if (ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
                     Mod.WantLoad();
             }
-            if (focus)
+            if (focus || picked && _scroll)
                 ImGui.SetScrollHereY();
             bool down = false;
             if (!focus && _settling == 0 && _renaming == null && ImGui.IsItemFocused()) // (and moving to one picks it)
             {
-                Mod.Current = i;
+                Mod.Picked = save;
                 if (Entered) // (as a double click does)
                     Mod.WantLoad();
-                down = i / Across == (Mod.Saves.Count - 1) / Across && Pressed(ImGuiKey.DownArrow, ImGuiKey.GamepadDpadDown);
+                down = i / Across == (Gallery.Shown.Count - 1) / Across && Pressed(ImGuiKey.DownArrow, ImGuiKey.GamepadDpadDown);
+                _toFilters = i < Across && Pressed(ImGuiKey.UpArrow, ImGuiKey.GamepadDpadUp);
             }
             bool hovered = ImGui.IsItemHovered();
             if (ImGui.IsItemVisible() || renaming)

@@ -19,9 +19,11 @@ There's no limit to how many saves you make. A new one is picked as soon as it's
 another.
 
 The overlay shows all of them, each with a picture and its name (where it was made, until you rename it), to load, rename and
-delete. The game is paused while it's open, sound included, and goes on when you close it (F1, Esc or B), also after loading.
-It works with the mouse (a double click loads), the arrow keys and Enter, or the D-pad and A. Its Settings tab changes the
-keyboard shortcuts and turns the controller's on or off.
+delete. Above them you can show only the saves from one place, sort them (oldest or newest first, by name, by place) and
+search their names. F6 and F7 go through the saves in the order shown, skipping those the filter hides. The game is paused
+while the overlay is open, sound included, and goes on when you close it (F1, Esc or B), also after loading. It works with
+the mouse (a double click loads), the arrow keys and Enter, or the D-pad and A. Its Settings tab changes the keyboard
+shortcuts and turns the controller's on or off.
 
 ## Good to know
 
