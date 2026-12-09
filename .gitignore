@@ -1,0 +1,7 @@
+# Build output
+bin/
+obj/
+
+# Written by TMNT-Savestates.exe when it runs
+cimgui.dll
+*.log
