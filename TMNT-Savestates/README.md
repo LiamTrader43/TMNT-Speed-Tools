@@ -13,8 +13,13 @@ instant, as often as you like.
 | Save | F5 | hold right trigger, click right stick |
 | Load | F9 | click right stick |
 | Change slot | F6 / F7 | hold right trigger, right stick left / right |
+| Overlay | F1 | hold right trigger, right stick up |
 
-There are 10 slots. The keys can be changed in `savestates.ini`, which appears next to the program after the first start.
+There are 10 slots.
+
+The overlay shows them with a picture of each, to save to, load and clear. The game is paused while it's open, sound included,
+and goes on when you close it (F1, Esc or B), also after loading. It works with the mouse, the arrow keys and Enter, or the
+D-pad and A. Its Settings tab changes the keyboard shortcuts and turns the controller's on or off.
 
 ## Good to know
 
@@ -30,7 +35,8 @@ There are 10 slots. The keys can be changed in `savestates.ini`, which appears n
 - Made for game version 1.0.0.349 (shown on the main menu). If an update changes something it needs, it says so instead of
   starting.
 
-If something goes wrong, `savestates.log` next to the program says what happened.
+The program keeps three files next to it: `savestates.ini` (the settings), `savestates.log` (what happened, if something goes
+wrong) and `cimgui.dll` (part of the overlay).
 
 ## How it works
 
@@ -39,6 +45,9 @@ The program runs the installed game inside its own process, with a few of the ga
 moment (characters, enemies, camera, random generator, menus) is objects in memory. Saving follows every reference from the
 game's static fields and copies each object's contents, about 120,000 objects. Loading puts the contents back into the same
 objects. Music and sound effects start again from where they were. Textures a state needs stay loaded while it exists.
+
+The overlay is [Dear ImGui](https://github.com/ocornut/imgui), through [ImGui.NET](https://github.com/ImGuiNET/ImGui.NET)
+(included too), drawn over the game's finished picture with the game's own graphics library.
 
 What isn't part of a state, so that loading doesn't disturb it: the window, your options, which controller is whose, Steam and
 the network.

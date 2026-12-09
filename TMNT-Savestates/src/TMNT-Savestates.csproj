@@ -10,6 +10,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <DebugType>embedded</DebugType>
     <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
+    <AutoGenerateBindingRedirects>false</AutoGenerateBindingRedirects>
     <Version>1.0.0</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <NoWarn>MSB3277;NU1701</NoWarn>
@@ -31,6 +32,15 @@
     <Reference Include="FNA"><HintPath>$(GameDir)\FNA.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="NVorbis"><HintPath>$(GameDir)\NVorbis.dll</HintPath><Private>false</Private></Reference>
     <PackageReference Include="Lib.Harmony" Version="2.3.3" ExcludeAssets="runtime" GeneratePathProperty="true" />
+    <PackageReference Include="ImGui.NET" Version="1.91.6.1" ExcludeAssets="runtime;native;build;buildTransitive" GeneratePathProperty="true" />
+    <PackageReference Include="System.Numerics.Vectors" Version="4.5.0" ExcludeAssets="runtime" GeneratePathProperty="true" />
+    <PackageReference Include="System.Runtime.CompilerServices.Unsafe" Version="6.0.0" ExcludeAssets="runtime" GeneratePathProperty="true" />
+    <PackageReference Include="System.Buffers" Version="4.5.1" ExcludeAssets="runtime" />
+    <!-- All of it inside the one exe (Start, in Program.cs, hands it out) -->
     <EmbeddedResource Include="$(PkgLib_Harmony)\lib\net48\0Harmony.dll" LogicalName="0Harmony.dll" />
+    <EmbeddedResource Include="$(PkgImGui_NET)\lib\netstandard2.0\ImGui.NET.dll" LogicalName="ImGui.NET.dll" />
+    <EmbeddedResource Include="$(PkgImGui_NET)\runtimes\win-x64\native\cimgui.dll" LogicalName="cimgui.dll" />
+    <EmbeddedResource Include="$(PkgSystem_Numerics_Vectors)\lib\net46\System.Numerics.Vectors.dll" LogicalName="System.Numerics.Vectors.dll" />
+    <EmbeddedResource Include="$(PkgSystem_Runtime_CompilerServices_Unsafe)\lib\net461\System.Runtime.CompilerServices.Unsafe.dll" LogicalName="System.Runtime.CompilerServices.Unsafe.dll" />
   </ItemGroup>
 </Project>

@@ -21,6 +21,7 @@ namespace TmntSavestates
     //   hold K              release K                                  shot NAME   the game's picture
     //   note TEXT           mark (where things are)                    play        the player in control
     //   goto K N            K pressed every 20 updates until context N
+    //   mouse X Y           click (there)                              (in the window's pixels)
     //   quit
     static class SelfTest
     {
@@ -46,6 +47,11 @@ namespace TmntSavestates
             h.Patch(AccessTools.PropertyGetter(typeof(Paris.System.Input.InputManager), "Ready"), prefix: new HarmonyMethod(typeof(SelfTest), nameof(True)));
             h.Patch(AccessTools.PropertyGetter(typeof(Microsoft.Xna.Framework.Game), "IsActive"), prefix: new HarmonyMethod(typeof(SelfTest), nameof(True)));
             h.Patch(AccessTools.Method(typeof(Keyboard), "GetState", new Type[0]), prefix: new HarmonyMethod(typeof(SelfTest), nameof(KeysNow)));
+            h.Patch(AccessTools.Method(typeof(Mouse), "GetState"), prefix: new HarmonyMethod(typeof(SelfTest), nameof(MouseNow)));
+            Environment.SetEnvironmentVariable("FNA_GAMEPAD_NUM_GAMEPADS", "6"); // (as the game's Main does: the next patch wakes FNA before it)
+            // (the window stays hidden: the pictures come from the game itself)
+            h.Patch(AccessTools.Method(typeof(Microsoft.Xna.Framework.Game).Assembly.GetType("Microsoft.Xna.Framework.SDL2_FNAPlatform"), "RegisterGame"),
+                transpiler: new HarmonyMethod(typeof(SelfTest), nameof(NotShown)));
             foreach (var m in typeof(GamePad).GetMethods().Where(m => m.Name == "GetState"))
                 h.Patch(m, prefix: new HarmonyMethod(typeof(SelfTest), nameof(NoPad)));
             h.Patch(AccessTools.Method(typeof(Paris.Paris), "Update"), prefix: new HarmonyMethod(typeof(SelfTest), nameof(Step)) { priority = Priority.First });
@@ -98,6 +104,26 @@ namespace TmntSavestates
             __result = new KeyboardState(k.ToArray());
             return false;
         }
+        static IEnumerable<CodeInstruction> NotShown(IEnumerable<CodeInstruction> code)
+        {
+            foreach (var i in code)
+            {
+                if (i.operand is MethodInfo m && m.Name == "SDL_ShowWindow")
+                {
+                    i.opcode = System.Reflection.Emit.OpCodes.Pop;
+                    i.operand = null;
+                }
+                yield return i;
+            }
+        }
+
+        static int _mouseX, _mouseY, _clickLeft;
+        static bool MouseNow(ref MouseState __result)
+        {
+            __result = new MouseState(_mouseX, _mouseY, 0, _clickLeft > 0 ? ButtonState.Pressed : ButtonState.Released, 0, 0, 0, 0);
+            return false;
+        }
+
         static string _pad; // (pad load|save|left|right: the first controller's shortcut for 12 updates)
         static int _padLeft;
         static bool NoPad(ref GamePadState __result, Microsoft.Xna.Framework.PlayerIndex __0)
@@ -106,8 +132,11 @@ namespace TmntSavestates
             if (_pad != null && __0 == Microsoft.Xna.Framework.PlayerIndex.One)
             {
                 var stick = new Microsoft.Xna.Framework.Vector2(_pad == "left" ? -1 : _pad == "right" ? 1 : 0, 0);
-                __result = new GamePadState(Microsoft.Xna.Framework.Vector2.Zero, _padLeft > 0 ? stick : Microsoft.Xna.Framework.Vector2.Zero, 0, _pad == "load" ? 0 : 1,
-                    _padLeft > 0 && (_pad == "load" || _pad == "save") ? Buttons.RightStick : 0);
+                if (_pad == "up")
+                    stick.Y = 1;
+                bool button = Enum.TryParse(_pad, out Buttons b); // (or any button by its name)
+                __result = new GamePadState(Microsoft.Xna.Framework.Vector2.Zero, _padLeft > 0 ? stick : Microsoft.Xna.Framework.Vector2.Zero, 0, _pad == "load" || button ? 0 : 1,
+                    _padLeft <= 0 ? 0 : button ? b : _pad == "load" || _pad == "save" ? Buttons.RightStick : 0);
                 typeof(GamePadState).GetProperty("IsConnected").SetValue(__result, true);
                 object boxed = __result;
                 typeof(GamePadState).GetProperty("IsConnected").SetValue(boxed, true);
@@ -124,6 +153,8 @@ namespace TmntSavestates
             if (_tapLeft > 0 && --_tapLeft >= 0)
                 return;
             if (_padLeft > 0 && --_padLeft >= 0)
+                return;
+            if (_clickLeft > 0 && --_clickLeft >= 0)
                 return;
             if (_shot != null || _at >= _script.Length)
                 return;
@@ -174,7 +205,9 @@ namespace TmntSavestates
                                     Log.Write($"self-test SOUND {p[1]}: {x.SoundID} looped {i.IsLooped} {vs.SamplesPlayed / 48.0:F0} ms since its voice started, of {x.Duration * 1000:F0}");
                                 }
                     break;
-                case "pad": _pad = p[1]; _padLeft = 12; break;
+                case "mouse": _mouseX = int.Parse(p[1]); _mouseY = int.Parse(p[2]); break;
+                case "click": _clickLeft = 20; break;
+                case "pad": _pad = p[1]; _padLeft = 20; break;
                 case "lives": foreach (Paris.Game.System.GamePlayerInfo i in Paris.Engine.System.PlayerManager.Singleton.Players) i.Lives = int.Parse(p[1]); break;
                 case "clear": Paris.Engine.Messaging.MessageSystem.Singleton.SendMessage(null, 75, null, false, false); break; // (the stage's end)
                 case "join": // (a second player, on a controller that does nothing: join <character>)

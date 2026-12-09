@@ -52,7 +52,7 @@ namespace TmntSavestates
             var am = AudioManager.Singleton;
             foreach (var i in Instances())
             {
-                var v = new Voice { Instance = i, State = i.State, Volume = i.Volume, Pitch = i.Pitch };
+                var v = new Voice { Instance = i, State = _hushed.Contains(i) ? SoundState.Playing : i.State, Volume = i.Volume, Pitch = i.Pitch };
                 if (v.State != SoundState.Stopped && _voice(i) != IntPtr.Zero)
                 {
                     FAudio.FAudioSourceVoice_GetState(_voice(i), out var s, 0);
@@ -66,9 +66,36 @@ namespace TmntSavestates
             _preload = Song.Of(_preloadedSong(am), false);
         }
 
+        // ---- Quiet while the game is held still ----
+
+        static readonly HashSet<object> _hushed = new HashSet<object>(ByReference.Comparer);
+
+        /// <summary>Whatever's playing waits where it is, until Unhush. (A state made meanwhile has it playing.)</summary>
+        public static void Hush()
+        {
+            var all = new List<SoundEffectInstance>(Instances());
+            if (_currentSong(AudioManager.Singleton) is Paris.Engine.Audio.Song song && Song.EffectOf(song) is SoundEffectInstance music && !music.IsDisposed)
+                all.Add(music);
+            foreach (var i in all)
+                if (i.State == SoundState.Playing)
+                {
+                    i.Pause();
+                    _hushed.Add(i);
+                }
+        }
+
+        public static void Unhush()
+        {
+            foreach (SoundEffectInstance i in _hushed)
+                if (!i.IsDisposed && i.State == SoundState.Paused)
+                    i.Resume();
+            _hushed.Clear();
+        }
+
         /// <summary>The voices as they were (before the game's objects are: the game's own bookkeeping comes after).</summary>
         public void RestoreEffects()
         {
+            _hushed.Clear();
             var known = new HashSet<object>(ByReference.Comparer);
             foreach (var v in _voices)
             {
@@ -183,6 +210,8 @@ namespace TmntSavestates
             float _volume = 1; // (of the options' music volume)
             object[] _values;
 
+            public static SoundEffectInstance EffectOf(Paris.Engine.Audio.Song s) => (SoundEffectInstance)_effect.GetValue(s);
+
             public static Task Loading(Paris.Engine.Audio.Song s) => (Task)_load.GetValue(s);
 
             public static Song Of(Paris.Engine.Audio.Song s, bool playing)
@@ -200,7 +229,7 @@ namespace TmntSavestates
                 if (effect == null || effect.State == SoundState.Stopped)
                     return r;
                 r._started = true;
-                r._paused = effect.State == SoundState.Paused;
+                r._paused = effect.State == SoundState.Paused && !_hushed.Contains(effect);
                 // Where it's heard: the files are read ahead by the buffers (a second each) still to play
                 var streams = (System.Collections.IList)_streams.GetValue(s);
                 r._stream = Math.Min(s.StreamIndex, streams.Count - 1);

@@ -9,6 +9,7 @@ namespace TmntSavestates
     sealed class Settings
     {
         const string Default = @"; TMNT Savestates
+; Most of this can also be changed in the game: F1, Settings.
 ; Lines starting with ; are notes. Changes count from the next start.
 
 ; The keyboard's keys. The game itself doesn't use F1 to F12.
@@ -17,9 +18,10 @@ save = F5
 load = F9
 previous slot = F6
 next slot = F7
+overlay = F1
 
 ; The controller: click the right stick to load; hold the right trigger and click the right stick to save; hold the
-; right trigger and move the right stick left or right to change slots. on or off
+; right trigger and move the right stick left or right to change slots, or up for the overlay. on or off
 controller = on
 
 ; on: controllers go through Steam Input, as when Steam starts the game. The controller shortcuts above may not work then.
@@ -31,16 +33,18 @@ game =
 
         readonly Dictionary<string, string> _values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+        readonly string _path;
+
         public Settings(string folder)
         {
             Read(Default.Split('\n'));
-            string path = Path.Combine(folder, "savestates.ini");
+            _path = Path.Combine(folder, "savestates.ini");
             try
             {
-                if (File.Exists(path))
-                    Read(File.ReadAllLines(path));
+                if (File.Exists(_path))
+                    Read(File.ReadAllLines(_path));
                 else
-                    File.WriteAllText(path, Default.Replace("\r\n", "\n").Replace("\n", "\r\n"));
+                    File.WriteAllText(_path, Default.Replace("\r\n", "\n").Replace("\n", "\r\n"));
             }
             catch (Exception e) { Log.Write("savestates.ini: " + e.Message); }
         }
@@ -53,6 +57,24 @@ game =
                 if (eq > 0 && line[0] != ';')
                     _values[line.Substring(0, eq).Trim()] = line.Substring(eq + 1).Trim();
             }
+        }
+
+        /// <summary>Changes a setting, in the file too: its own line there, the rest of it left alone.</summary>
+        public void Set(string name, string value)
+        {
+            _values[name] = value;
+            try
+            {
+                var lines = File.Exists(_path) ? File.ReadAllLines(_path).ToList() : new List<string>();
+                int at = lines.FindIndex(l => l.IndexOf('=') > 0 && !l.TrimStart().StartsWith(";") &&
+                                              l.Substring(0, l.IndexOf('=')).Trim().Equals(name, StringComparison.OrdinalIgnoreCase));
+                if (at >= 0)
+                    lines[at] = $"{name} = {value}";
+                else
+                    lines.Add($"{name} = {value}");
+                File.WriteAllLines(_path, lines);
+            }
+            catch (Exception e) { Log.Write("savestates.ini: " + e.Message); }
         }
 
         public string this[string name] => _values.TryGetValue(name, out var v) ? v : "";

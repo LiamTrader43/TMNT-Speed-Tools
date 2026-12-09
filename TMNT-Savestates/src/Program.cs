@@ -112,22 +112,32 @@ namespace TmntSavestates
     {
         public string Install(string folder, bool quiet)
         {
-            // (Harmony is inside this program; one copy of it, however often it's asked for)
-            Assembly harmony = null;
+            // (the libraries this uses are inside it; one copy of each, however often it's asked for)
+            var loaded = new System.Collections.Generic.Dictionary<string, Assembly>();
             AppDomain.CurrentDomain.AssemblyResolve += (s, e) =>
             {
-                if (new AssemblyName(e.Name).Name != "0Harmony")
-                    return null;
-                if (harmony == null)
-                    using (var r = typeof(Start).Assembly.GetManifestResourceStream("0Harmony.dll"))
-                    {
-                        var b = new byte[r.Length];
-                        r.Read(b, 0, b.Length);
-                        harmony = Assembly.Load(b);
-                    }
-                return harmony;
+                string name = new AssemblyName(e.Name).Name;
+                lock (loaded)
+                {
+                    if (!loaded.TryGetValue(name, out var a))
+                        loaded[name] = a = Resource(name + ".dll") is byte[] b ? Assembly.Load(b) : null;
+                    return a;
+                }
             };
             return Go(folder, quiet);
+        }
+
+        /// <summary>A file inside this program (null: there's none of that name).</summary>
+        internal static byte[] Resource(string name)
+        {
+            using (var r = typeof(Start).Assembly.GetManifestResourceStream(name))
+            {
+                if (r == null)
+                    return null;
+                var m = new MemoryStream();
+                r.CopyTo(m);
+                return m.ToArray();
+            }
         }
 
         [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
