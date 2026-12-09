@@ -23,7 +23,7 @@
     <AssemblyName>SelfTest</AssemblyName>
   </PropertyGroup>
   <ItemGroup Condition="'$(SelfTest)' == '1'">
-    <Compile Include="..\dev\SelfTest.cs;..\dev\StateTest\Survey.cs" />
+    <Compile Include="..\dev\SelfTest.cs;..\dev\NetTest.cs;..\dev\StateTest\Survey.cs" />
     <Reference Include="System.Drawing" />
   </ItemGroup>
   <ItemGroup>
@@ -31,6 +31,7 @@
     <Reference Include="TMNT"><HintPath>$(GameDir)\TMNT.exe</HintPath><Private>false</Private></Reference>
     <Reference Include="FNA"><HintPath>$(GameDir)\FNA.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="NVorbis"><HintPath>$(GameDir)\NVorbis.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Newtonsoft.Json"><HintPath>$(GameDir)\Newtonsoft.Json.dll</HintPath><Private>false</Private></Reference>
     <PackageReference Include="Lib.Harmony" Version="2.3.3" ExcludeAssets="runtime" GeneratePathProperty="true" />
     <PackageReference Include="ImGui.NET" Version="1.91.6.1" ExcludeAssets="runtime;native;build;buildTransitive" GeneratePathProperty="true" />
     <PackageReference Include="System.Numerics.Vectors" Version="4.5.0" ExcludeAssets="runtime" GeneratePathProperty="true" />

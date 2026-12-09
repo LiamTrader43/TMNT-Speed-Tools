@@ -24,6 +24,10 @@ namespace TmntSavestates
             public string Name, Place; // (Episode 3)
             public double Time; // (in the episode, in seconds; -1: not in one)
             public Texture2D Picture;
+            // (online: the host's number for it, the game it was made in, and which other PCs made one with it)
+            public int Id;
+            public string Session;
+            public readonly HashSet<int> Holders = new HashSet<int>();
         }
 
         /// <summary>As many as are made, the oldest first; and which of them is picked (null: there's none).</summary>
@@ -32,11 +36,11 @@ namespace TmntSavestates
 
         static Settings _settings;
         static readonly Dictionary<string, Keys> _keys = new Dictionary<string, Keys>(); // (by their names in savestates.ini)
-        static bool _controller;
+        static bool _controller, _messages;
         static KeyboardState _oldKeys;
         static readonly GamePadState[] _oldPads = new GamePadState[4];
         static Save _loadWanted;
-        static bool _saveWanted, _deleteWanted, _held;
+        static bool _saveWanted, _deleteWanted, _restartWanted, _held;
         static readonly Stopwatch _clock = Stopwatch.StartNew();
         static double _loadGivesUp;
 
@@ -55,7 +59,9 @@ namespace TmntSavestates
                 _keys["previous slot"] = Key("previous slot", Keys.F6);
                 _keys["next slot"] = Key("next slot", Keys.F7);
                 _keys["overlay"] = Key("overlay", Keys.F1);
+                _keys["restart episode"] = Key("restart episode", Keys.F8);
                 _controller = _settings.On("controller");
+                _messages = _settings.On("messages");
                 return Patch();
             }
             catch (Exception e)
@@ -76,7 +82,9 @@ namespace TmntSavestates
             Savestate.Init(policy);
             var h = new Harmony("tmnt.savestates");
             Guard.Install(h);
+            Shield.Install(h);
             Resources.Install(h);
+            Party.Install(h);
             h.Patch(AccessTools.Method(typeof(Paris.Paris), "Update"), prefix: new HarmonyMethod(typeof(Mod), nameof(BeforeUpdate)));
             h.Patch(AccessTools.Method(typeof(Paris.Paris), "Draw"), postfix: new HarmonyMethod(typeof(Mod), nameof(AfterDraw)));
             h.Patch(AccessTools.Method(typeof(ContextManager), "Render"), postfix: new HarmonyMethod(typeof(Mod), nameof(AfterRender)));
@@ -99,7 +107,7 @@ namespace TmntSavestates
         // ---- For the overlay (what it asks for is done before the game's next update) ----
 
         internal static readonly (string, string)[] ShortcutNames =
-            { ("save", "New save"), ("load", "Load"), ("previous slot", "Previous save"), ("next slot", "Next save"), ("overlay", "This window") };
+            { ("save", "New save"), ("load", "Load"), ("previous slot", "Previous save"), ("next slot", "Next save"), ("overlay", "This window"), ("restart episode", "Restart episode") };
 
         internal static Keys KeyOf(string shortcut) => _keys[shortcut];
 
@@ -133,6 +141,17 @@ namespace TmntSavestates
             }
         }
 
+        /// <summary>Whether the messages are shown on the game's picture.</summary>
+        internal static bool Messages
+        {
+            get => _messages;
+            set
+            {
+                _messages = value;
+                _settings.Set("messages", value ? "on" : "off");
+            }
+        }
+
         internal static void Rename(Save save, string name)
         {
             name = name.Trim();
@@ -140,6 +159,7 @@ namespace TmntSavestates
                 return;
             Log.Write($"{save.Name} is now {name}");
             save.Name = name;
+            Party.Renamed(save);
         }
 
         internal static void WantSave() => _saveWanted = true;
@@ -154,17 +174,27 @@ namespace TmntSavestates
         }
 
         /// <summary>Why a state can't be made now (null: it can).</summary>
-        internal static string WhyNotSave => Online ? "No savestates in online games" : Savestate.CanSave ? null : "Can't save while the game is loading";
+        internal static string WhyNotSave => Party.WhyNot ?? (Savestate.CanSave ? null : "Can't save while the game is loading");
+
+        /// <summary>Why this save can't be loaded (null: it can, or will once the game's done loading).</summary>
+        internal static string WhyNotLoad(Save save) => Party.WhyNotLoad(save);
+
+        /// <summary>Online: what the overlay doesn't let a guest do.</summary>
+        internal static bool HostDecides => Party.Online && !Party.Host;
+
+        internal static bool Online => Party.Connected;
 
         // ---- Every update of the game, before it ----
 
         static bool _introduced;
+        static Game _game;
 
         /// <summary>Whether the game goes on to its update: not while the overlay's open.</summary>
         static bool BeforeUpdate(Game __instance)
         {
             try
             {
+                Party.Heartbeat();
                 var cm = ContextManager.Singleton;
                 if (cm == null || cm.PreloadState != ContextManager.PreloadingState.Finished)
                     return true;
@@ -173,16 +203,21 @@ namespace TmntSavestates
                     _introduced = true;
                     Say($"Savestates on: {_keys["save"]} save, {_keys["load"]} load, {_keys["overlay"]} menu. Progress won't be saved.", 8);
                 }
+                _game = __instance;
+                Party.Tick();
                 Shortcuts(__instance);
                 if (_deleteWanted)
-                    Delete();
+                    Delete(Picked);
                 _deleteWanted = false;
                 if (_saveWanted)
                     MakeSave(__instance);
                 _saveWanted = false;
                 if (_loadWanted != null)
                     TryLoad(__instance);
-                bool hold = Overlay.Holding;
+                if (_restartWanted)
+                    Restart();
+                _restartWanted = false;
+                bool hold = Overlay.Holding && !Party.Connected; // (online the game goes on: the others play on)
                 if (hold && !_held)
                     Sound.Hush();
                 else if (!hold && _held)
@@ -197,7 +232,7 @@ namespace TmntSavestates
             {
                 Log.Write(e.ToString());
                 _loadWanted = null;
-                _saveWanted = _deleteWanted = false;
+                _saveWanted = _deleteWanted = _restartWanted = false;
                 Say("That didn't work (see savestates.log)");
                 return true;
             }
@@ -214,6 +249,7 @@ namespace TmntSavestates
             var keys = Keyboard.GetState();
             bool Pressed(Keys k) => keys.IsKeyDown(k) && !_oldKeys.IsKeyDown(k);
             bool save = Pressed(_keys["save"]), load = Pressed(_keys["load"]), overlay = Pressed(_keys["overlay"]);
+            bool restart = Pressed(_keys["restart episode"]);
             int move = (Pressed(_keys["next slot"]) ? 1 : 0) - (Pressed(_keys["previous slot"]) ? 1 : 0);
             _oldKeys = keys;
             if (_controller)
@@ -236,9 +272,7 @@ namespace TmntSavestates
                 }
             if (!game.IsActive || Overlay.TakesKeys) // (another window is in front: its keys aren't ours)
                 return;
-            if (overlay && Online)
-                Say("No savestates in online games");
-            else if (overlay)
+            if (overlay)
                 Overlay.Toggle();
             if (move != 0)
                 Move(Math.Sign(move));
@@ -246,6 +280,26 @@ namespace TmntSavestates
                 _saveWanted = true;
             else if (load)
                 WantLoad();
+            if (restart)
+                _restartWanted = true;
+        }
+
+        // The episode being played, from its start, as the world map starts one (online, the game takes the others along)
+        static void Restart()
+        {
+            var stage = GameInfo.Singleton.CurrentStageData;
+            if (HostDecides)
+                Say("In online games the host restarts");
+            else if (!(ContextManager.Singleton.CurrentContext is Paris.Game.System.Stage) || stage == null)
+                Say("Restart episode works in an episode");
+            else if (!Savestate.CanSave)
+                Say("The game is still loading");
+            else
+            {
+                Log.Write($"restart: Episode {stage.Index} ({stage.Name})");
+                Paris.Game.System.StageList.Singleton.SwitchToStage(stage);
+                Say($"Restarting Episode {stage.Index}");
+            }
         }
 
         // To the next one or the one before, as the overlay shows them
@@ -266,13 +320,15 @@ namespace TmntSavestates
 
         static int Side(GamePadState s) => s.ThumbSticks.Right.X > 0.6f ? 1 : s.ThumbSticks.Right.X < -0.6f ? -1 : 0;
 
-        static bool Online => NetworkManagerBase.Singleton != null && NetworkManagerBase.Singleton.CurrentState != NetworkSessionState.Disconnected;
-
-        static void Delete()
+        static void Delete(Save s)
         {
-            var s = Picked;
             if (s == null)
                 return;
+            if (HostDecides && s.Session == Party.Session)
+            {
+                Say("In online games the host saves and loads");
+                return;
+            }
             Gallery.Arrange();
             var shown = Gallery.Shown;
             int at = shown.IndexOf(s);
@@ -281,21 +337,34 @@ namespace TmntSavestates
             s.State.Drop();
             s.Picture?.Dispose();
             Say($"Deleted {s.Name}");
+            if (s.Session != null && s.Session == Party.Session)
+                Party.Deleted(s);
         }
 
         static void MakeSave(Game game)
         {
             if (WhyNotSave is string why)
             {
-                Say(why);
+                Say(why, 3);
                 return;
             }
+            Make(game, Party.NewId(), null);
+            Party.Saved(Picked);
+        }
+
+        // (name null: made up from where it is)
+        static void Make(Game game, int id, string name)
+        {
             var w = Stopwatch.StartNew();
             var state = Savestate.Make();
-            string place = Describe(out double time), first = time >= 0 ? $"{place}, {TimeSpan.FromSeconds(time):m\\:ss}" : place, name = first;
-            for (int n = 2; Saves.Exists(x => x.Name == name); n++)
-                name = $"{first} ({n})";
-            Picked = new Save { State = state, Name = name, Place = place, Time = time, Picture = Picture(game.GraphicsDevice) };
+            string place = Describe(out double time), first = time >= 0 ? $"{place}, {TimeSpan.FromSeconds(time):m\\:ss}" : place;
+            if (name == null)
+            {
+                name = first;
+                for (int n = 2; Saves.Exists(x => x.Name == name); n++)
+                    name = $"{first} ({n})";
+            }
+            Picked = new Save { State = state, Name = name, Place = place, Time = time, Picture = Picture(game.GraphicsDevice), Id = id, Session = Party.Session };
             Saves.Add(Picked);
             Gallery.Reveal(Picked);
             Log.Write($"save {Saves.Count} ({name}) in {w.ElapsedMilliseconds} ms: {state.Objects} objects, {state.OwnObjects} its own, {state.Textures} textures, " +
@@ -323,10 +392,10 @@ namespace TmntSavestates
         static void TryLoad(Game game)
         {
             var s = _loadWanted;
-            if (Online)
+            if (WhyNotLoad(s) is string why)
             {
                 _loadWanted = null;
-                Say("No savestates in online games");
+                Say(why, 3);
                 return;
             }
             if (!Savestate.CanLoad) // (as soon as the game's done loading)
@@ -338,6 +407,12 @@ namespace TmntSavestates
                 return;
             }
             _loadWanted = null;
+            Load(game, s);
+            Party.Loaded(s);
+        }
+
+        static void Load(Game game, Save s)
+        {
             var w = Stopwatch.StartNew();
             s.State.Load();
             if (_held) // (the overlay's open: what the state has playing waits too)
@@ -345,6 +420,56 @@ namespace TmntSavestates
             Log.Write($"loaded {Saves.IndexOf(s) + 1} ({s.Name}) in {w.ElapsedMilliseconds} ms; textures kept {Resources.Count}, {Resources.Waiting} of them for states only");
             Say($"Loaded: {s.Name}");
             SkipTime(game);
+        }
+
+        // ---- Online, what the host's done (Party) ----
+
+        /// <summary>A save as the host's, by its number and name. Why it couldn't (null: it's made).</summary>
+        internal static string SaveFor(int id, string name)
+        {
+            string why = Savestate.CanSave ? null : "the game is loading";
+            if (why == null)
+                Make(_game, id, name);
+            else
+                Say($"Couldn't save {name}: {why}");
+            return why;
+        }
+
+        /// <summary>The host's load, here too. Why it couldn't (null: it's loaded).</summary>
+        internal static string LoadFor(int id)
+        {
+            var s = Party.Find(id);
+            string why = s == null ? "couldn't load: no copy of that save" : Savestate.CanLoad ? null : "couldn't load while the game was loading";
+            if (why != null)
+            {
+                Say($"The host loaded, but this game {why}", 3);
+                return why;
+            }
+            Picked = s;
+            Load(_game, s);
+            return null;
+        }
+
+        internal static void RenameFor(int id, string name)
+        {
+            if (Party.Find(id) is Save s && s.Name != name)
+            {
+                Log.Write($"{s.Name} is now {name} (the host's)");
+                s.Name = name;
+            }
+        }
+
+        internal static void DeleteFor(int id)
+        {
+            if (Party.Find(id) is Save s)
+            {
+                Saves.Remove(s);
+                if (Picked == s)
+                    Picked = Saves.LastOrDefault();
+                s.State.Drop();
+                s.Picture?.Dispose();
+                Say($"Deleted {s.Name}");
+            }
         }
 
         // The game runs at a fixed rate and would hurry to make up for the time this took
@@ -408,7 +533,7 @@ namespace TmntSavestates
 
         static void AfterRender()
         {
-            if (_message == null || Overlay.Open || _clock.Elapsed.TotalSeconds > _messageUntil)
+            if (!_messages || _message == null || Overlay.Open || _clock.Elapsed.TotalSeconds > _messageUntil)
                 return;
             var r = Renderer.Singleton;
             if (_font < 0)

@@ -59,6 +59,7 @@ namespace TmntSavestates
             h.Patch(AccessTools.Method(typeof(Scene2d), "SpawnPlayers"), prefix: new HarmonyMethod(typeof(SelfTest), nameof(SpawningAll)));
             h.Patch(AccessTools.Method(typeof(Scene2d), "GetSpawnPosition"), prefix: new HarmonyMethod(typeof(SelfTest), nameof(Spawning)));
             Paris.Game.SettingsSaveGame.ForceStartDisplayMode = Paris.Engine.Graphics.WindowDisplayMode.Windowed;
+            NetTest.Install(h);
             Log.Write("self-test: " + _script.Length + " commands");
             // (no update for 15 s: where the game's thread is)
             var main = System.Threading.Thread.CurrentThread;
@@ -189,6 +190,16 @@ namespace TmntSavestates
                         Log.Write($"self-test: player {i.PlayerID} is {i.GetActorTemplate()}, can spawn {i.CanCurrentlySpawn}");
                     }
                     break;
+                case "story": // (as the world map leaves things: story <character 0-> <difficulty>)
+                    Paris.Game.GameInfo.Singleton.GameMode = Paris.Game.GameMode.Story;
+                    Paris.Game.GameInfo.Singleton.IsCustomGameMode = false;
+                    Paris.Game.GameInfo.Singleton.DifficultySetting = (Paris.Engine.Game.Data.Difficulty)int.Parse(p[2]);
+                    foreach (Paris.Game.System.GamePlayerInfo i in Paris.Engine.System.PlayerManager.Singleton.Players)
+                    {
+                        i.SelectedCharacter = byte.Parse(p[1]);
+                        Log.Write($"self-test: player {i.PlayerID} is {i.GetActorTemplate()}, power level {i.PowerLevel}, save {i.Save != null}");
+                    }
+                    break;
                 case "stage": // (as the game goes to one)
                     Paris.Game.GameInfo.Singleton.CurrentStageData = Paris.Game.System.StageList.Singleton.GetStageDataByName(p[1]);
                     cm.SwitchToContext(typeof(Paris.Game.System.Stage).AssemblyQualifiedName, 1f, Microsoft.Xna.Framework.Color.Black);
@@ -233,7 +244,7 @@ namespace TmntSavestates
                     break;
                 case "everyone":
                     foreach (var x in Scene2d.Active.Players)
-                        Log.Write($"self-test PLAYER {p[1]}: {x.Key.PlayerID} {((Paris.Game.Actor.Player)x.Value).Name} at {((Paris.Game.Actor.Player)x.Value).Position} hp {((Paris.Game.Actor.Player)x.Value).HP}");
+                        Log.Write($"self-test PLAYER {p[1]}: {x.Key.PlayerID} {((Paris.Game.Actor.Player)x.Value).Name} at {((Paris.Game.Actor.Player)x.Value).Position} hp {((Paris.Game.Actor.Player)x.Value).HP} lives {((Paris.Game.System.GamePlayerInfo)x.Key).Lives} np {((Paris.Game.System.GamePlayerInfo)x.Key).NP} state {((Paris.System.FSM.FSM)HarmonyLib.AccessTools.Field(typeof(Paris.Engine.Actor2d), "_fsm").GetValue(x.Value)).CurrentState} control {((Paris.Game.Actor.Player)x.Value).HasControl} active {((Paris.Game.Actor.Player)x.Value).Active}");
                     break;
                 case "memory":
                     GC.Collect();
@@ -255,7 +266,7 @@ namespace TmntSavestates
                 case "mark":
                 case "note": break;
                 case "quit": Log.Write("self-test: the end"); System.Diagnostics.Process.GetCurrentProcess().Kill(); break;
-                default: throw new Exception(_script[_at]);
+                default: done = NetTest.Command(p, _waited); break; // (online co-op: dev\NetTest.cs)
             }
             if (done)
             {

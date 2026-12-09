@@ -278,11 +278,13 @@ namespace TmntSavestates
                 Mod.WantSave();
             ImGui.EndDisabled();
             back |= ImGui.IsItemFocused();
-            if (why != null && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
-                ImGui.SetTooltip(why);
+            Why(why);
             ImGui.SameLine();
             var picked = saves.Contains(Mod.Picked) ? Mod.Picked : null;
-            ImGui.BeginDisabled(picked == null);
+            // (online, a guest's buttons are the host's)
+            string loadWhy = picked == null ? null : Mod.WhyNotLoad(picked);
+            string changeWhy = picked != null && Mod.HostDecides && picked.Session != null ? "In online games the host saves and loads" : null;
+            ImGui.BeginDisabled(picked == null || loadWhy != null);
             if (toButtons)
             {
                 ImGui.SetKeyboardFocusHere();
@@ -290,8 +292,11 @@ namespace TmntSavestates
             }
             if (ImGui.Button("Load", button))
                 Mod.WantLoad();
+            ImGui.EndDisabled();
+            Why(loadWhy);
             back |= ImGui.IsItemFocused();
             ImGui.SameLine();
+            ImGui.BeginDisabled(picked == null || changeWhy != null);
             if (ImGui.Button("Rename", button))
             {
                 _renaming = picked;
@@ -311,10 +316,12 @@ namespace TmntSavestates
             }
             back |= ImGui.IsItemFocused();
             ImGui.EndDisabled();
+            Why(changeWhy);
             if (back && saves.Count > 0 && Pressed(ImGuiKey.UpArrow, ImGuiKey.GamepadDpadUp))
                 _focus = true; // (up to the picked save)
 
-            ImGui.TextColored(Faint, $"The game is paused. Press {Mod.KeyOf("overlay")} or Esc to play on.");
+            ImGui.TextColored(Faint, Mod.Online ? $"Online games don't pause. Press {Mod.KeyOf("overlay")} or Esc to play on."
+                                                : $"The game is paused. Press {Mod.KeyOf("overlay")} or Esc to play on.");
             int all = Mod.Saves.Count;
             if (all > 0)
             {
@@ -325,6 +332,21 @@ namespace TmntSavestates
         }
 
         static bool _toFilters, _scroll;
+
+        // (a disabled button's reason, under the mouse)
+        static void Why(string why)
+        {
+            if (why != null && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                Tip(why);
+        }
+
+        // (ImGui's SetTooltip reads its text as a printf format: names, some from other players, mustn't be read as one)
+        static void Tip(string text)
+        {
+            ImGui.BeginTooltip();
+            ImGui.TextUnformatted(text);
+            ImGui.EndTooltip();
+        }
 
         // Above the saves: from where, in what order, and what's in their names. Whether the arrows go on from here to the saves
         static bool Filters(float gap)
@@ -439,7 +461,7 @@ namespace TmntSavestates
                     d.AddText(corner + new V2((float)Math.Floor((w - edge * 2 - ImGui.CalcTextSize(name).X) / 2), h + em * 0.2f),
                         ImGui.GetColorU32(ImGuiCol.Text), name);
                     if (hovered && name != save.Name) // (cut short: all of it)
-                        ImGui.SetTooltip(save.Name.Replace("%", "%%"));
+                        Tip(save.Name);
                 }
             }
             ImGui.EndGroup();
@@ -500,6 +522,13 @@ namespace TmntSavestates
             ImGui.PushStyleColor(ImGuiCol.Text, Faint);
             ImGui.TextWrapped("Click the right stick to load. While holding the right trigger: click the right stick for a new save, move it left or right " +
                               "to pick another, or up to open this window.");
+            ImGui.PopStyleColor();
+            ImGui.SeparatorText("Messages");
+            bool say = Mod.Messages;
+            if (ImGui.Checkbox("Show messages on the game", ref say))
+                Mod.Messages = say;
+            ImGui.PushStyleColor(ImGuiCol.Text, Faint);
+            ImGui.TextWrapped("The short lines at the bottom of the picture: saved, loaded, which save is picked, and what didn't work.");
             ImGui.PopStyleColor();
         }
     }

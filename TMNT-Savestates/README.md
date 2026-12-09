@@ -14,6 +14,11 @@ instant, as often as you like.
 | Load the picked save | F9 | click right stick |
 | Pick another save | F6 / F7 | hold right trigger, right stick left / right |
 | Overlay | F1 | hold right trigger, right stick up |
+| Restart the episode | F8 | |
+
+F8 starts the episode you're in over, the same way the world map starts it, for individual-level practice: health, lives,
+super meter and the stage timer start fresh in story mode. In arcade mode, lives and score carry on as they do from one
+episode to the next. Online, only the host can restart, and everyone's game restarts with them.
 
 There's no limit to how many saves you make. A new one is picked as soon as it's made, so F9 loads the latest unless you pick
 another.
@@ -23,7 +28,20 @@ delete. Above them you can show only the saves from one place, sort them (oldest
 search their names. F6 and F7 go through the saves in the order shown, skipping those the filter hides. The game is paused
 while the overlay is open, sound included, and goes on when you close it (F1, Esc or B), also after loading. It works with
 the mouse (a double click loads), the arrow keys and Enter, or the D-pad and A. Its Settings tab changes the keyboard
-shortcuts and turns the controller's on or off.
+shortcuts, turns the controller's on or off, and turns off the short messages at the bottom of the picture (saved, loaded,
+which save is picked) if you'd rather not see them.
+
+## Online co-op
+
+Savestates work in online games when every player runs TMNT Savestates (the same version). The host decides: when the host
+makes a save, every player's game makes one at the same moment, and when the host loads, renames or deletes one, every
+player's game does the same. Guests see the saves in their overlay but can't load or change them (F5 and F9 say so). Online
+games don't pause while the overlay is open, since the others play on; your character just stands still until you close it.
+
+- If someone in the game doesn't have TMNT Savestates, the host can't save or load. Hovering over New save says who.
+- A save only loads if every player has a copy of it: one made before someone joined, or before they left and came back,
+  doesn't. Make a new one.
+- Saves made offline don't load in online games, and saves made online don't load offline.
 
 ## Good to know
 
@@ -32,7 +50,7 @@ shortcuts and turns the controller's on or off.
 - **Saves last until you close the game.** They aren't kept on disk.
 - A save can be loaded from anywhere: another episode, the main menu, after a game over.
 - A save also brings back the game's random numbers: with exactly the same inputs, the same things happen again.
-- You can't save while the game is loading or during the intro video. Online games have no savestates.
+- You can't save while the game is loading or during the intro video.
 - Controllers are read directly instead of through Steam Input, so a custom Steam layout doesn't apply here
   (`steam input = on` in `savestates.ini` changes that, but the controller shortcuts may stop working).
 - No game files are changed. To remove the tool, delete its folder.
@@ -64,3 +82,5 @@ the network.
 - `dev\StateTest`: replays recorded runs through the real game. It makes a state, plays on, loads it, plays the same stretch
   again, and compares the whole game, object by object, with the first time.
 - `dev\SelfTest.cs`: the real program driven by a script, with Steam off (`-p:SelfTest=1`).
+- `dev\NetTest.cs`: two of those playing online with each other on one PC, Epic's lobby and connection replaced by a local
+  socket (the rest is the game's own).

@@ -13,17 +13,22 @@ namespace TmntSavestates
 ; Lines starting with ; are notes. Changes count from the next start.
 
 ; The keyboard's keys. The game itself doesn't use F1 to F12.
-; save makes a new one, load loads the picked one, previous and next slot pick another.
+; save makes a new one, load loads the picked one, previous and next slot pick another, restart episode starts the
+; episode you're in over, as the world map starts it.
 ; (names: F1-F12, Insert, Home, PageUp, NumPad0-NumPad9, Pause ...)
 save = F5
 load = F9
 previous slot = F6
 next slot = F7
 overlay = F1
+restart episode = F8
 
 ; The controller: click the right stick to load; hold the right trigger and click the right stick to save; hold the
 ; right trigger and move the right stick left or right to pick another save, or up for the overlay. on or off
 controller = on
+
+; The short messages at the bottom of the game's picture (saved, loaded, which save is picked, what didn't work). on or off
+messages = on
 
 ; on: controllers go through Steam Input, as when Steam starts the game. The controller shortcuts above may not work then.
 steam input = off
