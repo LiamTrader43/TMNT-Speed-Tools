@@ -59,7 +59,35 @@ namespace TmntSavestates
             io.MouseDoubleClickTime = GetDoubleClickTime() / 1000f; // (as it's set in Windows)
             io.MouseDrawCursor = true; // (the game hides the mouse's, or draws its own)
             _wheel = Mouse.GetState().ScrollWheelValue;
+            TextInputEXT.TextInput += c =>
+            {
+                if (_typing && !char.IsControl(c)) // (Enter, Backspace and the like come as keys)
+                    ImGui.GetIO().AddInputCharacterUTF16(c);
+            };
         }
+
+        // Text is asked of Windows only while there's a field for it (and left on if the game had it on)
+        bool _typing, _asked;
+
+        void Typing(bool wanted)
+        {
+            if (wanted == _typing)
+                return;
+            _typing = wanted;
+            if (wanted && SDL2.SDL.SDL_IsTextInputActive() == SDL2.SDL.SDL_bool.SDL_FALSE)
+            {
+                TextInputEXT.StartTextInput();
+                _asked = true;
+            }
+            else if (!wanted && _asked)
+            {
+                TextInputEXT.StopTextInput();
+                _asked = false;
+            }
+        }
+
+        /// <summary>The window's been closed.</summary>
+        public void Leave() => Typing(false);
 
         // ---- A frame ----
 
@@ -79,6 +107,7 @@ namespace TmntSavestates
             io.Fonts.SetTexID(Name(_font));
             Input(io, active);
             ImGui.NewFrame();
+            Typing(io.WantTextInput);
         }
 
         /// <summary>A texture's name, for ImGui.Image, this frame.</summary>
@@ -114,6 +143,10 @@ namespace TmntSavestates
             (Keys.Tab, ImGuiKey.Tab), (Keys.Left, ImGuiKey.LeftArrow), (Keys.Right, ImGuiKey.RightArrow), (Keys.Up, ImGuiKey.UpArrow),
             (Keys.Down, ImGuiKey.DownArrow), (Keys.Enter, ImGuiKey.Enter), (Keys.Space, ImGuiKey.Space), (Keys.Home, ImGuiKey.Home),
             (Keys.End, ImGuiKey.End), (Keys.PageUp, ImGuiKey.PageUp), (Keys.PageDown, ImGuiKey.PageDown),
+            // (for typing)
+            (Keys.Back, ImGuiKey.Backspace), (Keys.Delete, ImGuiKey.Delete), (Keys.LeftControl, ImGuiKey.ModCtrl), (Keys.RightControl, ImGuiKey.ModCtrl),
+            (Keys.LeftShift, ImGuiKey.ModShift), (Keys.RightShift, ImGuiKey.ModShift), (Keys.A, ImGuiKey.A), (Keys.C, ImGuiKey.C),
+            (Keys.V, ImGuiKey.V), (Keys.X, ImGuiKey.X), (Keys.Y, ImGuiKey.Y), (Keys.Z, ImGuiKey.Z),
         };
 
         static readonly (Buttons, ImGuiKey)[] ButtonNames =

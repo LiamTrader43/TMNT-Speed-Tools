@@ -133,6 +133,15 @@ namespace TmntSavestates
             }
         }
 
+        internal static void Rename(Save save, string name)
+        {
+            name = name.Trim();
+            if (name == "" || name == save.Name)
+                return;
+            Log.Write($"{save.Name} is now {name}");
+            save.Name = name;
+        }
+
         internal static void WantSave() => _saveWanted = true;
         internal static void WantDelete() => _deleteWanted = true;
 
@@ -369,7 +378,7 @@ namespace TmntSavestates
 
         internal static void Say(string message, double seconds = 1.5)
         {
-            _message = message;
+            _message = message.Replace('[', '(').Replace(']', ')'); // (the game's texts have their icons and colors in those)
             _messageUntil = _clock.Elapsed.TotalSeconds + seconds;
         }
 

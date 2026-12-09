@@ -19,12 +19,15 @@ namespace TmntSavestates
         static int _settling; // (frames until ImGui's focus is where _focus put it)
         static int _shown = -1; // (the picked save, as it was left here)
         static Mod.Save _deleting; // (Delete's been clicked once)
+        static Mod.Save _renaming;
+        static string _newName;
+        static bool _nameReady; // (its field has the keyboard)
         static V2 _centredIn;
 
         public static bool Open { get; private set; }
 
         /// <summary>The keys are wanted here, not for the shortcuts.</summary>
-        public static bool TakesKeys => Open && _binding != null;
+        public static bool TakesKeys => Open && (_binding != null || _renaming != null);
 
         /// <summary>The game is to stand still: the window's open, or what closed it is still held down (the game would take
         /// that click or button as meant for it).</summary>
@@ -65,6 +68,11 @@ namespace TmntSavestates
             _closing = !Open;
             _binding = _refused = null;
             _deleting = null;
+            if (_renaming != null) // (closed with the mouse: the name as far as it's typed)
+                Mod.Rename(_renaming, _newName);
+            _renaming = null;
+            if (!Open)
+                _screen?.Leave();
             _focus = Open;
             _oldKeys = Keyboard.GetState();
             _oldBack = true;
@@ -106,6 +114,15 @@ namespace TmntSavestates
                 back |= GamePad.GetState((PlayerIndex)i).IsButtonDown(Buttons.B);
             bool cancel = pressed.Contains(Keys.Escape) || back && !_oldBack;
             _oldBack = back;
+            if (_renaming != null)
+            {
+                if (cancel)
+                {
+                    _renaming = null;
+                    _focus = true;
+                }
+                return;
+            }
             if (_binding == null)
             {
                 if (cancel)
@@ -224,8 +241,8 @@ namespace TmntSavestates
             ImGui.EndChild();
             _shown = Mod.Current;
 
-            // New save, load, delete
-            var button = new V2((ImGui.GetContentRegionAvail().X - gap * 2) / 3, 0);
+            // New save, load, rename, delete
+            var button = new V2((ImGui.GetContentRegionAvail().X - gap * 3) / 4, 0);
             bool back = false;
             string why = Mod.WhyNotSave;
             ImGui.BeginDisabled(why != null);
@@ -242,9 +259,21 @@ namespace TmntSavestates
             var picked = Mod.Current >= 0 ? saves[Mod.Current] : null;
             ImGui.BeginDisabled(picked == null);
             if (toButtons)
+            {
                 ImGui.SetKeyboardFocusHere();
+                ImGui.SetNavCursorVisible(true);
+            }
             if (ImGui.Button("Load", button))
                 Mod.WantLoad();
+            back |= ImGui.IsItemFocused();
+            ImGui.SameLine();
+            if (ImGui.Button("Rename", button))
+            {
+                _renaming = picked;
+                _newName = picked.Name;
+                _nameReady = false;
+                _settling = Settling; // (and into view, if it's been scrolled away)
+            }
             back |= ImGui.IsItemFocused();
             ImGui.SameLine();
             if (_deleting != picked)
@@ -275,10 +304,18 @@ namespace TmntSavestates
             float edge = (float)Math.Round(em * 0.25f), h = (float)Math.Floor((w - edge * 2) * 9 / 16);
             var size = new V2(w, h + em * 1.4f + edge * 2);
             bool focus = Focusing && i == Mod.Current; // (the arrows and the D-pad start from the picked one)
-            if (focus)
+            if (focus && _renaming == null)
                 ImGui.SetKeyboardFocusHere();
+            bool renaming = save == _renaming;
             var at = ImGui.GetCursorScreenPos();
-            if (ImGui.Selectable("##" + i, i == Mod.Current, ImGuiSelectableFlags.AllowDoubleClick, size))
+            ImGui.BeginGroup();
+            if (renaming)
+                ImGui.SetNextItemAllowOverlap();
+            // (its box grows by half the spacing, and the D-pad loses its place when that's out of the window)
+            ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, V2.Zero);
+            bool clicked = ImGui.Selectable("##" + i, i == Mod.Current, ImGuiSelectableFlags.AllowDoubleClick, size);
+            ImGui.PopStyleVar();
+            if (clicked)
             {
                 Mod.Current = i;
                 if (ImGui.IsMouseDoubleClicked(ImGuiMouseButton.Left))
@@ -287,23 +324,53 @@ namespace TmntSavestates
             if (focus)
                 ImGui.SetScrollHereY();
             bool down = false;
-            if (!focus && _settling == 0 && ImGui.IsItemFocused()) // (and moving to one picks it)
+            if (!focus && _settling == 0 && _renaming == null && ImGui.IsItemFocused()) // (and moving to one picks it)
             {
                 Mod.Current = i;
                 if (Entered) // (as a double click does)
                     Mod.WantLoad();
                 down = i / Across == (Mod.Saves.Count - 1) / Across && Pressed(ImGuiKey.DownArrow, ImGuiKey.GamepadDpadDown);
             }
-            if (!ImGui.IsItemVisible())
-                return down;
-            var d = ImGui.GetWindowDrawList();
-            var corner = at + new V2(edge, edge);
-            if (save.Picture != null)
-                d.AddImage(_screen.Name(save.Picture), corner, corner + new V2(w - edge * 2, h));
-            string name = Fit(save.Name, w - edge * 2);
-            d.AddText(corner + new V2((float)Math.Floor((w - edge * 2 - ImGui.CalcTextSize(name).X) / 2), h + em * 0.2f),
-                ImGui.GetColorU32(ImGuiCol.Text), name);
+            bool hovered = ImGui.IsItemHovered();
+            if (ImGui.IsItemVisible() || renaming)
+            {
+                var d = ImGui.GetWindowDrawList();
+                var corner = at + new V2(edge, edge);
+                if (save.Picture != null)
+                    d.AddImage(_screen.Name(save.Picture), corner, corner + new V2(w - edge * 2, h));
+                if (renaming)
+                    NameField(save, corner + new V2(0, h), w - edge * 2);
+                else
+                {
+                    string name = Fit(save.Name, w - edge * 2);
+                    d.AddText(corner + new V2((float)Math.Floor((w - edge * 2 - ImGui.CalcTextSize(name).X) / 2), h + em * 0.2f),
+                        ImGui.GetColorU32(ImGuiCol.Text), name);
+                    if (hovered && name != save.Name) // (cut short: all of it)
+                        ImGui.SetTooltip(save.Name.Replace("%", "%%"));
+                }
+            }
+            ImGui.EndGroup();
             return down;
+        }
+
+        // The name's being typed, where it's shown: Enter or a click elsewhere keeps it, Escape (TakeKeys) doesn't
+        static void NameField(Mod.Save save, V2 at, float w)
+        {
+            ImGui.SetCursorScreenPos(at);
+            ImGui.SetNextItemWidth(w);
+            ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new V2(ImGui.GetStyle().FramePadding.X, ImGui.GetFontSize() * 0.15f));
+            ImGui.PushStyleColor(ImGuiCol.FrameBg, new V4(0, 0, 0, 0.75f));
+            if (!_nameReady)
+                ImGui.SetKeyboardFocusHere();
+            bool entered = ImGui.InputText("##name", ref _newName, 60, ImGuiInputTextFlags.EnterReturnsTrue | ImGuiInputTextFlags.AutoSelectAll);
+            ImGui.PopStyleColor();
+            ImGui.PopStyleVar();
+            _nameReady |= ImGui.IsItemActive();
+            if (!entered && !(_nameReady && ImGui.IsItemDeactivated()))
+                return;
+            Mod.Rename(save, _newName);
+            _renaming = null;
+            _focus = entered; // (a click elsewhere is for what's there)
         }
 
         static string Fit(string text, float width)

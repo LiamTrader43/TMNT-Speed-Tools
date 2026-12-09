@@ -117,12 +117,12 @@ namespace TmntSavestates
             }
         }
 
-        static int _mouseX, _mouseY, _clickLeft;
+        static int _mouseX, _mouseY, _clickLeft, _wheel;
         static readonly System.Diagnostics.Stopwatch _double = new System.Diagnostics.Stopwatch();
         static bool MouseNow(ref MouseState __result)
         {
             double t = _double.Elapsed.TotalMilliseconds; // (double: down for 70 ms, up for 70, down for 70)
-            __result = new MouseState(_mouseX, _mouseY, 0, _clickLeft > 0 || _double.IsRunning && (t < 70 || t > 140 && t < 210) ? ButtonState.Pressed : ButtonState.Released, 0, 0, 0, 0);
+            __result = new MouseState(_mouseX, _mouseY, _wheel, _clickLeft > 0 || _double.IsRunning && (t < 70 || t > 140 && t < 210) ? ButtonState.Pressed : ButtonState.Released, 0, 0, 0, 0);
             return false;
         }
 
@@ -209,18 +209,23 @@ namespace TmntSavestates
                     break;
                 case "mouse": _mouseX = int.Parse(p[1]); _mouseY = int.Parse(p[2]); break;
                 case "click": _clickLeft = 20; break;
+                case "wheel": _wheel += 120 * int.Parse(p[1]); break; // (up; down with a minus)
                 case "double":
                     if (!_double.IsRunning) _double.Restart();
                     done = _double.ElapsedMilliseconds > 300;
                     if (done) _double.Reset();
                     break;
-                case "pad": _pad = p[1]; _padLeft = 20; break;
+                case "pad": _pad = p[1]; _padLeft = p.Length > 2 ? int.Parse(p[2]) : 20; break;
                 case "lives": foreach (Paris.Game.System.GamePlayerInfo i in Paris.Engine.System.PlayerManager.Singleton.Players) i.Lives = int.Parse(p[1]); break;
                 case "clear": Paris.Engine.Messaging.MessageSystem.Singleton.SendMessage(null, 75, null, false, false); break; // (the stage's end)
                 case "saves": // (that many more, one every 7 updates)
                     done = _waited > int.Parse(p[1]) * 7;
                     if (!done && _waited % 7 == 0) Mod.WantSave();
                     _waited = Math.Min(_waited, 60 * 60 * 7);
+                    break;
+                case "type": // (as the keyboard's text comes in)
+                    foreach (char c in _script[_at].Substring(5))
+                        AccessTools.Method(typeof(TextInputEXT), "OnTextInput").Invoke(null, new object[] { c });
                     break;
                 case "join": // (a second player, on a controller that does nothing: join <character>)
                     Paris.Engine.System.PlayerManager.Singleton.AddPlayer(Paris.System.Input.ParisInputType.Controller1, 0);

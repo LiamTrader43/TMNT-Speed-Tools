@@ -18,10 +18,10 @@ instant, as often as you like.
 There's no limit to how many saves you make. A new one is picked as soon as it's made, so F9 loads the latest unless you pick
 another.
 
-The overlay shows all of them, each with a picture and where it was made, to load and delete. The game is paused while it's
-open, sound included, and goes on when you close it (F1, Esc or B), also after loading. It works with the mouse (a double click
-loads), the arrow keys and Enter, or the D-pad and A. Its Settings tab changes the keyboard shortcuts and turns the
-controller's on or off.
+The overlay shows all of them, each with a picture and its name (where it was made, until you rename it), to load, rename and
+delete. The game is paused while it's open, sound included, and goes on when you close it (F1, Esc or B), also after loading.
+It works with the mouse (a double click loads), the arrow keys and Enter, or the D-pad and A. Its Settings tab changes the
+keyboard shortcuts and turns the controller's on or off.
 
 ## Good to know
 
