@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Plays recorded runs through the real game, saving and loading states on the way, and checks every frame after -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NoWarn>MSB3277;NU1701;CS0618;CS0169;CS0649</NoWarn>
+    <GameDir Condition="'$(GameDir)' == ''">D:\SteamLibrary\steamapps\common\TMNT</GameDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\TypePlan.cs;..\..\src\Policy.cs;..\..\src\GamePolicy.cs;..\..\src\Savestate.cs;..\..\src\Sound.cs;..\..\src\Resources.cs" Condition="Exists('..\..\src\GamePolicy.cs')" />
+    <Compile Include="..\..\src\TypePlan.cs;..\..\src\Policy.cs" Condition="!Exists('..\..\src\GamePolicy.cs')" />
+    <Reference Include="ParisEngine"><HintPath>$(GameDir)\ParisEngine.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="TMNT"><HintPath>$(GameDir)\TMNT.exe</HintPath><Private>false</Private></Reference>
+    <Reference Include="FNA"><HintPath>$(GameDir)\FNA.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="NVorbis"><HintPath>$(GameDir)\NVorbis.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="NLog"><HintPath>$(GameDir)\NLog.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="System.Drawing" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Lib.Harmony" Version="2.3.3" />
+  </ItemGroup>
+</Project>

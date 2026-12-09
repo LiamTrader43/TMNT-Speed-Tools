@@ -1,0 +1,51 @@
+# TMNT Savestates
+
+Savestates for the PC version of *Teenage Mutant Ninja Turtles: Shredder's Revenge* (Steam). Save anywhere, load in an
+instant, as often as you like.
+
+## Using it
+
+1. Start Steam. Close the game if it's open.
+2. Run `TMNT-Savestates.exe`. It finds the game and starts it.
+
+| | Keyboard | Controller |
+|---|---|---|
+| Save | F5 | hold right trigger, click right stick |
+| Load | F9 | click right stick |
+| Change slot | F6 / F7 | hold right trigger, right stick left / right |
+
+There are 10 slots. The keys can be changed in `savestates.ini`, which appears next to the program after the first start.
+
+## Good to know
+
+- **Nothing you do in this mode is saved.** Your real save is loaded, so your characters and unlocks are there, but progress,
+  options, achievements and leaderboard scores aren't written. Start the game from Steam as usual for real play.
+- **States last until you close the game.** They aren't kept on disk.
+- A state can be loaded from anywhere: another episode, the main menu, after a game over.
+- A state also brings back the game's random numbers: with exactly the same inputs, the same things happen again.
+- You can't save while the game is loading or during the intro video. Online games have no savestates.
+- Controllers are read directly instead of through Steam Input, so a custom Steam layout doesn't apply here
+  (`steam input = on` in `savestates.ini` changes that, but the controller shortcuts may stop working).
+- No game files are changed. To remove the tool, delete its folder.
+- Made for game version 1.0.0.349 (shown on the main menu). If an update changes something it needs, it says so instead of
+  starting.
+
+If something goes wrong, `savestates.log` next to the program says what happened.
+
+## How it works
+
+The program runs the installed game inside its own process, with a few of the game's functions hooked
+([Harmony](https://github.com/pardeike/Harmony), included in the exe). The game is written in .NET, so everything about the
+moment (characters, enemies, camera, random generator, menus) is objects in memory. Saving follows every reference from the
+game's static fields and copies each object's contents, about 120,000 objects. Loading puts the contents back into the same
+objects. Music and sound effects start again from where they were. Textures a state needs stay loaded while it exists.
+
+What isn't part of a state, so that loading doesn't disturb it: the window, your options, which controller is whose, Steam and
+the network.
+
+## Source
+
+- `src\`: the program. `build.bat [game folder]` builds it (needs the .NET SDK and the installed game).
+- `dev\StateTest`: replays recorded runs through the real game. It makes a state, plays on, loads it, plays the same stretch
+  again, and compares the whole game, object by object, with the first time.
+- `dev\SelfTest.cs`: the real program driven by a script, with Steam off (`-p:SelfTest=1`).
