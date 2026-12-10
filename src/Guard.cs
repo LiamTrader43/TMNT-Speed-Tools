@@ -81,7 +81,7 @@ namespace TmntSavestates
         static bool Crash(UnhandledExceptionEventArgs e)
         {
             Log.Write("CRASH " + e.ExceptionObject);
-            Log.Tell("The game crashed. What happened is in savestates.log, next to this program.\n\n" + (e.ExceptionObject as Exception)?.Message);
+            Log.Tell("The game crashed. What happened is in speedtools.log, next to this program.\n\n" + (e.ExceptionObject as Exception)?.Message);
             System.Diagnostics.Process.GetCurrentProcess().Kill();
             return false;
         }

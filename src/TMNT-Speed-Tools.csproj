@@ -2,7 +2,9 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net48</TargetFramework>
-    <AssemblyName>TMNT-Savestates</AssemblyName>
+    <AssemblyName>TMNT-Speed-Tools</AssemblyName>
+    <Product>TMNT Speed Tools</Product>
+    <AssemblyTitle>TMNT Speed Tools</AssemblyTitle>
     <RootNamespace>TmntSavestates</RootNamespace>
     <PlatformTarget>x64</PlatformTarget>
     <LangVersion>latest</LangVersion>

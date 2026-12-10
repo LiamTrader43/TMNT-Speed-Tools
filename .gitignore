@@ -2,7 +2,7 @@
 bin/
 obj/
 
-# Written by TMNT-Savestates.exe when it runs
+# Written by TMNT-Speed-Tools.exe when it runs
 cimgui.dll
 *.log
 

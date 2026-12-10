@@ -63,7 +63,7 @@ namespace TmntSavestates
         {
             if (_failed)
             {
-                Mod.Say("The overlay couldn't be started (see savestates.log)");
+                Mod.Say("The overlay couldn't be started (see speedtools.log)");
                 return;
             }
             Open = !Open;
@@ -103,7 +103,7 @@ namespace TmntSavestates
                 Log.Write(e.ToString());
                 _failed = true;
                 Open = false;
-                Mod.Say("The overlay couldn't be started (see savestates.log)");
+                Mod.Say("The overlay couldn't be started (see speedtools.log)");
             }
         }
 
@@ -200,7 +200,7 @@ namespace TmntSavestates
                 ImGui.SetNextWindowPos(screen * 0.5f, ImGuiCond.Always, new V2(0.5f, 0.5f));
             _centredIn = screen;
             bool open = true;
-            if (ImGui.Begin("TMNT Savestates", ref open, ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollbar |
+            if (ImGui.Begin("TMNT Speed Tools", ref open, ImGuiWindowFlags.NoResize | ImGuiWindowFlags.NoCollapse | ImGuiWindowFlags.NoScrollbar |
                                                          ImGuiWindowFlags.NoScrollWithMouse) && ImGui.BeginTabBar("tabs"))
             {
                 bool saves = true; // (the saves first, whichever tab it was closed on)

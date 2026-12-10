@@ -9,7 +9,7 @@ namespace TmntSavestates
         public static string Folder = AppDomain.CurrentDomain.BaseDirectory;
         public static bool Quiet; // (a test run: no message boxes)
 
-        public static string File => Path.Combine(Folder, "savestates.log");
+        public static string File => Path.Combine(Folder, "speedtools.log");
 
         public static void Start()
         {
@@ -30,7 +30,7 @@ namespace TmntSavestates
         {
             Write(message);
             if (!Quiet)
-                MessageBox(IntPtr.Zero, message, "TMNT Savestates", 0x30);
+                MessageBox(IntPtr.Zero, message, "TMNT Speed Tools", 0x30);
         }
     }
 }

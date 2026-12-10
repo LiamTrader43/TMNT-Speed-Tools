@@ -40,7 +40,7 @@ namespace TmntSavestates
         internal static Save Picked;
 
         static Settings _settings;
-        static readonly Dictionary<string, Keys> _keys = new Dictionary<string, Keys>(); // (by their names in savestates.ini)
+        static readonly Dictionary<string, Keys> _keys = new Dictionary<string, Keys>(); // (by their names in speedtools.ini)
         static bool _controller, _messages;
         static KeyboardState _oldKeys;
         static readonly GamePadState[] _oldPads = new GamePadState[4];
@@ -83,7 +83,7 @@ namespace TmntSavestates
             if (policy.Missing.Count > 0)
             {
                 Log.Write("not in this version of the game: " + string.Join(", ", policy.Missing));
-                return "This doesn't work with the version of the game that's installed (see savestates.log).";
+                return "This doesn't work with the version of the game that's installed (see speedtools.log).";
             }
             Savestate.Init(policy);
             var h = new Harmony("tmnt.savestates");
@@ -107,7 +107,7 @@ namespace TmntSavestates
         {
             if (Enum.TryParse(_settings[name], true, out Keys k) && Enum.IsDefined(typeof(Keys), k) && k != Keys.None)
                 return k;
-            Log.Write($"savestates.ini: {name} = {_settings[name]} isn't a key; {otherwise} instead");
+            Log.Write($"speedtools.ini: {name} = {_settings[name]} isn't a key; {otherwise} instead");
             return otherwise;
         }
 
@@ -237,7 +237,7 @@ namespace TmntSavestates
                 if (!_introduced && Savestate.CanSave)
                 {
                     _introduced = true;
-                    Say($"Savestates on: {_keys["save"]} save, {_keys["load"]} load, {_keys["overlay"]} menu. Progress won't be saved.", 8);
+                    Say($"TMNT Speed Tools on: {_keys["save"]} save, {_keys["load"]} load, {_keys["overlay"]} menu. Progress won't be saved.", 8);
                 }
                 _game = __instance;
                 Party.Tick();
@@ -276,7 +276,7 @@ namespace TmntSavestates
                 _loadWanted = null;
                 _saveWanted = _deleteWanted = _restartWanted = false;
                 _characterWanted = null;
-                Say("That didn't work (see savestates.log)");
+                Say("That didn't work (see speedtools.log)");
                 return true;
             }
         }
@@ -510,7 +510,7 @@ namespace TmntSavestates
             catch (Exception e)
             {
                 Log.Write($"couldn't load {s.Name} from its file: {e}");
-                Say("Couldn't load it: " + (e is DiskException ? e.Message : "see savestates.log"), 4);
+                Say("Couldn't load it: " + (e is DiskException ? e.Message : "see speedtools.log"), 4);
                 return;
             }
             if (_held)

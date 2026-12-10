@@ -59,7 +59,7 @@ namespace TmntSavestates
             Pre(AccessTools.Method(t, "CloseConnection"), nameof(Nothing));
             Pre(AccessTools.Method(typeof(SteamHelper), "SetJoinInfo"), nameof(Nothing));
             h.Patch(AccessTools.Method(t, "Tick"), finalizer: new HarmonyMethod(typeof(NetTest), nameof(TickFailed)));
-            // (TMNT_NOTOOL: this game plays as one without TMNT Savestates' online part)
+            // (TMNT_NOTOOL: this game plays as one without TMNT Speed Tools' online part)
             if (Environment.GetEnvironmentVariable("TMNT_NOTOOL") != null)
             {
                 h.Patch(AccessTools.Method(typeof(Party), "Tick"), prefix: new HarmonyMethod(typeof(NetTest), nameof(No)));

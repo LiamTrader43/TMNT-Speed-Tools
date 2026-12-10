@@ -98,10 +98,10 @@ namespace TmntSavestates
                     return "In online games the host saves and loads";
                 var missing = Others.Where(o => !_hellos.ContainsKey(o.GetUniqueID())).Select(NameOf).ToList();
                 if (missing.Count > 0)
-                    return $"Every player needs TMNT Savestates ({string.Join(", ", missing)} doesn't have it)";
+                    return $"Every player needs TMNT Speed Tools ({string.Join(", ", missing)} doesn't have it)";
                 var other = Others.Where(o => _hellos[o.GetUniqueID()] != Version).Select(NameOf).ToList();
                 if (other.Count > 0)
-                    return $"{string.Join(", ", other)} has another version of TMNT Savestates";
+                    return $"{string.Join(", ", other)} has another version of TMNT Speed Tools";
                 return null;
             }
         }
@@ -244,7 +244,7 @@ namespace TmntSavestates
                     string version = r.Text(16);
                     bool heard = r.More && r.Bool(); // (whether it has this one's hello; version 1's don't say)
                     if (!_hellos.TryGetValue(who, out var was) || was != version)
-                        Log.Write($"online: {NameOf(from)} has TMNT Savestates {version}");
+                        Log.Write($"online: {NameOf(from)} has TMNT Speed Tools {version}");
                     _hellos[who] = version;
                     _greeted.Add(who);
                     if (!heard)

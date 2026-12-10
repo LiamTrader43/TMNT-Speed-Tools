@@ -153,7 +153,7 @@ namespace TmntSavestates
             if (r.ReadUInt32() != Magic)
                 throw new DiskException("not a save");
             if (r.ReadInt32() != Version)
-                throw new DiskException("made by another version of TMNT Savestates");
+                throw new DiskException("made by another version of TMNT Speed Tools");
             var h = new Head { Name = Text(r, 200), Place = Text(r, 200), Time = r.ReadDouble(), Made = r.ReadInt64(), Where = Where.Read(r) };
             h.Width = r.ReadInt32();
             h.Height = r.ReadInt32();

@@ -794,7 +794,7 @@ namespace TmntSavestates
                 if (_r.ReadUInt32() != Magic)
                     throw new DiskException("not a savestate");
                 if (_r.ReadInt32() != Format)
-                    throw new DiskException("made by another version of TMNT Savestates");
+                    throw new DiskException("made by another version of TMNT Speed Tools");
                 string game = Text(_r);
                 if (game != typeof(Paris.Paris).Assembly.GetName().Version.ToString())
                     throw new DiskException("made with version " + game + " of the game");
@@ -1967,7 +1967,7 @@ namespace TmntSavestates
                     throw new DiskException("music from outside the game's folder");
                 int n = r.ReadInt32();
                 if (n != _copied.Length)
-                    throw new DiskException("made by another version of TMNT Savestates");
+                    throw new DiskException("made by another version of TMNT Speed Tools");
                 s._values = new object[n];
                 for (int i = 0; i < n; i++)
                     if (r.ReadBoolean())

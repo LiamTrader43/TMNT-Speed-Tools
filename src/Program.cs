@@ -27,7 +27,7 @@ namespace TmntSavestates
             string game = FindGame(settings["game"]);
             if (game == null)
             {
-                Log.Tell("Teenage Mutant Ninja Turtles: Shredder's Revenge wasn't found.\n\nOpen savestates.ini (next to this program) and put the game's folder after \"game =\".");
+                Log.Tell("Teenage Mutant Ninja Turtles: Shredder's Revenge wasn't found.\n\nOpen speedtools.ini (next to this program) and put the game's folder after \"game =\".");
                 return 1;
             }
             Log.Write("the game: " + game);
@@ -71,7 +71,7 @@ namespace TmntSavestates
             catch (Exception e)
             {
                 Log.Write(e.ToString());
-                Log.Tell("The game couldn't be started (see savestates.log).\n\n" + e.Message);
+                Log.Tell("The game couldn't be started (see speedtools.log).\n\n" + e.Message);
                 return 1;
             }
         }

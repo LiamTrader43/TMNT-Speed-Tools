@@ -5,10 +5,10 @@ using System.Linq;
 
 namespace TmntSavestates
 {
-    /// <summary>savestates.ini, next to the program (made with these values when there's none).</summary>
+    /// <summary>speedtools.ini, next to the program (made with these values when there's none).</summary>
     sealed class Settings
     {
-        const string Default = @"; TMNT Savestates
+        const string Default = @"; TMNT Speed Tools
 ; Most of this can also be changed in the game: F1, Settings.
 ; Lines starting with ; are notes. Changes count from the next start.
 
@@ -47,13 +47,33 @@ game =
         public Settings(string folder)
         {
             Read(Default.Split('\n'));
-            _path = Path.Combine(folder, "savestates.ini");
+            _path = Path.Combine(folder, "speedtools.ini");
+            MoveOld(Path.Combine(folder, "savestates.ini"));
             try
             {
                 if (File.Exists(_path))
                     Read(File.ReadAllLines(_path));
                 else
                     File.WriteAllText(_path, Default.Replace("\r\n", "\n").Replace("\n", "\r\n"));
+            }
+            catch (Exception e) { Log.Write("speedtools.ini: " + e.Message); }
+        }
+
+        // (the file of the versions called TMNT Savestates, its keys kept)
+        void MoveOld(string old)
+        {
+            try
+            {
+                if (File.Exists(_path) || !File.Exists(old))
+                    return;
+                File.Move(old, _path);
+                var lines = File.ReadAllLines(_path);
+                if (lines.Length > 0 && lines[0].Trim() == "; TMNT Savestates")
+                {
+                    lines[0] = "; TMNT Speed Tools";
+                    File.WriteAllLines(_path, lines);
+                }
+                Log.Write("savestates.ini is speedtools.ini now");
             }
             catch (Exception e) { Log.Write("savestates.ini: " + e.Message); }
         }
@@ -83,7 +103,7 @@ game =
                     lines.Add($"{name} = {value}");
                 File.WriteAllLines(_path, lines);
             }
-            catch (Exception e) { Log.Write("savestates.ini: " + e.Message); }
+            catch (Exception e) { Log.Write("speedtools.ini: " + e.Message); }
         }
 
         public string this[string name] => _values.TryGetValue(name, out var v) ? v : "";
