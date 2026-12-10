@@ -32,6 +32,10 @@ shortcuts, turns the controller's on or off, turns off the short messages at the
 which save is picked) if you'd rather not see them, and shows the game's hitboxes: red where something can hit, blue where
 something can be hit.
 
+Its Characters tab switches a player to another character in the middle of an episode, right where they are: the characters
+your character select would let you pick (not one another player has). Health, lives and score stay as they are. It works
+when the character can move, and not in online games.
+
 ## Online co-op
 
 Savestates work in online games when every player runs TMNT Savestates (the same version). The host decides: when the host

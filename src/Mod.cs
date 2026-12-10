@@ -182,6 +182,10 @@ namespace TmntSavestates
         }
 
         internal static void WantSave() => _saveWanted = true;
+
+        static (Paris.Game.System.GamePlayerInfo player, int character)? _characterWanted;
+
+        internal static void WantCharacter(Paris.Game.System.GamePlayerInfo player, int character) => _characterWanted = (player, character);
         internal static void WantDelete() => _deleteWanted = true;
 
         internal static void WantLoad()
@@ -249,6 +253,11 @@ namespace TmntSavestates
                 if (_restartWanted)
                     Restart();
                 _restartWanted = false;
+                if (_characterWanted is var (player, character))
+                {
+                    _characterWanted = null;
+                    Say(Roster.Switch(player, character) ?? "Now " + Roster.Name(character));
+                }
                 // (online the game goes on: the others play on; and on its way to where a save from the folder was made)
                 bool hold = Overlay.Holding && !Party.Connected && _trip == null;
                 if (hold && !_held)
@@ -266,6 +275,7 @@ namespace TmntSavestates
                 Log.Write(e.ToString());
                 _loadWanted = null;
                 _saveWanted = _deleteWanted = _restartWanted = false;
+                _characterWanted = null;
                 Say("That didn't work (see savestates.log)");
                 return true;
             }

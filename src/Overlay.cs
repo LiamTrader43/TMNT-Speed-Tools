@@ -209,6 +209,11 @@ namespace TmntSavestates
                     Saves(em);
                     ImGui.EndTabItem();
                 }
+                if (ImGui.BeginTabItem("Characters"))
+                {
+                    Characters(em);
+                    ImGui.EndTabItem();
+                }
                 if (ImGui.BeginTabItem("Settings"))
                 {
                     Settings(em);
@@ -495,6 +500,40 @@ namespace TmntSavestates
             while (text.Length > 1 && ImGui.CalcTextSize(text + "...").X > width)
                 text = text.Substring(0, text.Length - 1);
             return text + "...";
+        }
+
+        // Each player on this PC with the characters they could be: one picked, they're that character at once
+        static void Characters(float em)
+        {
+            var players = Roster.Players();
+            if (players.Count == 0)
+            {
+                ImGui.PushStyleColor(ImGuiCol.Text, Faint);
+                ImGui.TextWrapped("In an episode, a player can be another character here, right where they are.");
+                ImGui.PopStyleColor();
+                return;
+            }
+            foreach (var p in players)
+            {
+                ImGui.SeparatorText("Player " + (p.PlayerID + 1));
+                int at = 0;
+                foreach (int c in Roster.Choices(p))
+                {
+                    if (at++ % 4 != 0)
+                        ImGui.SameLine();
+                    bool now = c == p.SelectedCharacter;
+                    if (now)
+                        ImGui.PushStyleColor(ImGuiCol.Button, ImGui.GetStyle().Colors[(int)ImGuiCol.ButtonActive]);
+                    if (ImGui.Button(Roster.Name(c) + "###character" + p.PlayerID + "_" + c, new V2(em * 11, 0)) && !now)
+                        Mod.WantCharacter(p, c);
+                    if (now)
+                        ImGui.PopStyleColor();
+                }
+            }
+            ImGui.Spacing();
+            ImGui.PushStyleColor(ImGuiCol.Text, Faint);
+            ImGui.TextWrapped("Health, lives and score stay as they are. A character can be changed when it can move, and not in online games.");
+            ImGui.PopStyleColor();
         }
 
         static void Settings(float em)
