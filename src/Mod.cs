@@ -28,6 +28,11 @@ namespace TmntSavestates
             public int Id;
             public string Session;
             public readonly HashSet<int> Holders = new HashSet<int>();
+            // (its file in the saves folder: when it was made, where, and the writing of it; State is null until it's loaded)
+            public string File;
+            public long Made;
+            public Library.Where Where;
+            public System.Threading.Tasks.Task Writing;
         }
 
         /// <summary>As many as are made, the oldest first; and which of them is picked (null: there's none).</summary>
@@ -173,6 +178,7 @@ namespace TmntSavestates
             Log.Write($"{save.Name} is now {name}");
             save.Name = name;
             Party.Renamed(save);
+            Library.Renamed(save);
         }
 
         internal static void WantSave() => _saveWanted = true;
@@ -199,7 +205,7 @@ namespace TmntSavestates
 
         // ---- Every update of the game, before it ----
 
-        static bool _introduced;
+        static bool _introduced, _listed;
         static Game _game;
 
         /// <summary>Whether the game goes on to its update: not while the overlay's open.</summary>
@@ -211,6 +217,19 @@ namespace TmntSavestates
                 var cm = ContextManager.Singleton;
                 if (cm == null || cm.PreloadState != ContextManager.PreloadingState.Finished)
                     return true;
+                if (!_listed)
+                {
+                    _listed = true;
+                    try
+                    {
+                        var kept = Library.List(__instance.GraphicsDevice);
+                        Saves.InsertRange(0, kept);
+                        Picked = Picked ?? Saves.LastOrDefault();
+                        if (kept.Count > 0)
+                            Log.Write($"{kept.Count} saves in the saves folder");
+                    }
+                    catch (Exception e) { Log.Write("the saves folder: " + e); }
+                }
                 if (!_introduced && Savestate.CanSave)
                 {
                     _introduced = true;
@@ -230,7 +249,8 @@ namespace TmntSavestates
                 if (_restartWanted)
                     Restart();
                 _restartWanted = false;
-                bool hold = Overlay.Holding && !Party.Connected; // (online the game goes on: the others play on)
+                // (online the game goes on: the others play on; and on its way to where a save from the folder was made)
+                bool hold = Overlay.Holding && !Party.Connected && _trip == null;
                 if (hold && !_held)
                     Sound.Hush();
                 else if (!hold && _held)
@@ -347,8 +367,9 @@ namespace TmntSavestates
             int at = shown.IndexOf(s);
             Picked = at >= 0 && shown.Count > 1 ? shown[at + 1 < shown.Count ? at + 1 : at - 1] : Saves.LastOrDefault(x => x != s);
             Saves.Remove(s);
-            s.State.Drop();
+            s.State?.Drop();
             s.Picture?.Dispose();
+            Library.Deleted(s);
             Say($"Deleted {s.Name}");
             if (s.Session != null && s.Session == Party.Session)
                 Party.Deleted(s);
@@ -377,8 +398,12 @@ namespace TmntSavestates
                 for (int n = 2; Saves.Exists(x => x.Name == name); n++)
                     name = $"{first} ({n})";
             }
-            Picked = new Save { State = state, Name = name, Place = place, Time = time, Picture = Picture(game.GraphicsDevice), Id = id, Session = Party.Session };
+            Picked = new Save { State = state, Name = name, Place = place, Time = time, Picture = Picture(game.GraphicsDevice), Id = id, Session = Party.Session,
+                                Made = DateTime.Now.Ticks };
             Saves.Add(Picked);
+            if (Picked.Session == null) // (online ones only load in that online game)
+                try { Library.Keep(Picked); }
+                catch (Exception e) { Log.Write("couldn't keep it: " + e); }
             Gallery.Reveal(Picked);
             Log.Write($"save {Saves.Count} ({name}) in {w.ElapsedMilliseconds} ms: {state.Objects} objects, {state.OwnObjects} its own, {state.Textures} textures, " +
                       $"{state.SoundsPlaying} sounds, music {state.Music}; {GC.GetTotalMemory(false) / 1048576} MB");
@@ -419,9 +444,69 @@ namespace TmntSavestates
                 Say("The game is still loading");
                 return;
             }
+            if (s.State == null)
+            {
+                FromDisk(game, s);
+                return;
+            }
             _loadWanted = null;
             Load(game, s);
             Party.Loaded(s);
+        }
+
+        static Save _trip; // (a save from the folder: the game's been sent to where it was made, to be loaded there)
+
+        // A save from the folder: the game taken to where it was made (fresh, as the world map starts it), then its file read
+        // and put in. From then on it's in memory as the others are.
+        static void FromDisk(Game game, Save s)
+        {
+            if (s.File == null || s.Where == null)
+            {
+                _loadWanted = null;
+                Say("Its file is gone", 3);
+                return;
+            }
+            if (_trip != s && !(s.Where.Stage == null && s.Where.Here())) // (not made in an episode: loaded where it was made, if the game's there)
+            {
+                if (s.Where.Go() is string why)
+                {
+                    _loadWanted = null;
+                    Say(why, 4);
+                    return;
+                }
+                _trip = s;
+                _loadGivesUp = _clock.Elapsed.TotalSeconds + 60;
+                return;
+            }
+            if (!s.Where.Here() || !Savestate.CanSave)
+            {
+                if (_clock.Elapsed.TotalSeconds > _loadGivesUp)
+                {
+                    _loadWanted = _trip = null;
+                    Say("Couldn't get to where it was made", 3);
+                }
+                return;
+            }
+            _loadWanted = _trip = null;
+            var w = Stopwatch.StartNew();
+            try
+            {
+                var d = Library.Read(s);
+                long read = w.ElapsedMilliseconds;
+                Savestate.Load(d, Log.Write);
+                s.State = Savestate.Make();
+                Log.Write($"loaded {s.Name} from {System.IO.Path.GetFileName(s.File)}: read in {read} ms, put in in {w.ElapsedMilliseconds - read} ms");
+            }
+            catch (Exception e)
+            {
+                Log.Write($"couldn't load {s.Name} from its file: {e}");
+                Say("Couldn't load it: " + (e is DiskException ? e.Message : "see savestates.log"), 4);
+                return;
+            }
+            if (_held)
+                Sound.Hush();
+            Say($"Loaded: {s.Name}");
+            SkipTime(game);
         }
 
         static void Load(Game game, Save s)
@@ -479,7 +564,7 @@ namespace TmntSavestates
                 Saves.Remove(s);
                 if (Picked == s)
                     Picked = Saves.LastOrDefault();
-                s.State.Drop();
+                s.State?.Drop();
                 s.Picture?.Dispose();
                 Say($"Deleted {s.Name}");
             }

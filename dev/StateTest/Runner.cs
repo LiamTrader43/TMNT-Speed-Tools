@@ -243,6 +243,7 @@ static partial class Runner
                 }
                 _update++;
                 StatesAfterUpdate();
+                DiskAfterUpdate();
                 if (cardShot != null && cardIn >= cardAt)
                     break;
                 if (_audioPath != null && (paceFrom < 0 || _stageFrame >= paceFrom))

@@ -11,7 +11,7 @@ namespace TmntSavestates
 {
     /// <summary>What was playing, and where it had got to: the sound effects' voices and the music live in the sound
     /// device, so they're started again from there.</summary>
-    sealed class Sound
+    sealed partial class Sound
     {
         // ---- Sound effects ----
 
@@ -214,7 +214,7 @@ namespace TmntSavestates
         }
 
         /// <summary>A song at a point: its files opened anew and played from there.</summary>
-        sealed class Song
+        sealed partial class Song
         {
             const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
             static readonly Type T = typeof(Paris.Engine.Audio.Song);

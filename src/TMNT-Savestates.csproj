@@ -31,6 +31,7 @@
     <Reference Include="TMNT"><HintPath>$(GameDir)\TMNT.exe</HintPath><Private>false</Private></Reference>
     <Reference Include="FNA"><HintPath>$(GameDir)\FNA.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="NVorbis"><HintPath>$(GameDir)\NVorbis.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Microsoft.VisualBasic" />
     <Reference Include="Newtonsoft.Json"><HintPath>$(GameDir)\Newtonsoft.Json.dll</HintPath><Private>false</Private></Reference>
     <PackageReference Include="Lib.Harmony" Version="2.3.3" ExcludeAssets="runtime" GeneratePathProperty="true" />
     <PackageReference Include="ImGui.NET" Version="1.91.6.1" ExcludeAssets="runtime;native;build;buildTransitive" GeneratePathProperty="true" />

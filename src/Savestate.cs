@@ -13,7 +13,7 @@ namespace TmntSavestates
     /// Made and loaded on the game's main thread, when nothing is loading.
     /// Nearly all of it is the same from one moment to the next: the first state of a place has everything, the others of that
     /// place only what's different from it.</summary>
-    sealed class Savestate
+    sealed partial class Savestate
     {
         /// <summary>Objects and their copies.</summary>
         sealed class Part

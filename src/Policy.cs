@@ -17,14 +17,23 @@ namespace TmntSavestates
 
         int KindOf(Assembly a)
         {
-            if (!_kinds.TryGetValue(a, out int k))
+            lock (_kinds) // (a file's written on another thread)
             {
-                string n = a.GetName().Name;
-                k = IsGame(a) ? 1 : n == "mscorlib" || n == "System" || n == "System.Core" ? 2 : n == "FNA" ? 3 : 0;
-                _kinds[a] = k;
+                if (!_kinds.TryGetValue(a, out int k))
+                {
+                    string n = a.GetName().Name;
+                    k = IsGame(a) ? 1 : n == "mscorlib" || n == "System" || n == "System.Core" ? 2 : n == "FNA" ? 3 : 0;
+                    _kinds[a] = k;
+                }
+                return k;
             }
-            return k;
         }
+
+        /// <summary>The game's, .NET's own three or FNA: the only places a type named in a file can come from.</summary>
+        public bool Known(Assembly a) => KindOf(a) != 0;
+
+        /// <summary>The game's (where the code a saved callback may call is).</summary>
+        public bool Game(Assembly a) => KindOf(a) == 1;
 
         // (namespaces inside the game's assemblies that only talk to services)
         static readonly string[] Services = { "Epic.OnlineServices", "Discord", "Steamworks" };

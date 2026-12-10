@@ -22,6 +22,12 @@ namespace TmntSavestates
         /// <summary>A GPU or sound resource: never copied, but it must outlive the states that refer to it.</summary>
         public bool Resource;
 
+        /// <summary>The fields a copy has (a saved type that isn't an array; for a packed array, its elements').</summary>
+        public FieldInfo[] Fields;
+
+        /// <summary>A packed array: its elements' contents are in its copy, not elsewhere in the state.</summary>
+        public bool IsPacked => _pack != null;
+
         const BindingFlags Declared = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
         static readonly MethodInfo AddMethod = typeof(Walker).GetMethod(nameof(Walker.Add));
 
@@ -66,6 +72,7 @@ namespace TmntSavestates
             if (plan.Saved)
             {
                 var saved = fields.FindAll(policy.FieldSaved);
+                plan.Fields = saved.ToArray();
                 plan.CopyFields = Copier(type, saved);
                 if (saved.TrueForAll(f => !f.IsDefined(typeof(FixedBufferAttribute), false) && Comparable(f.FieldType)))
                     plan._same = ObjectComparer(type, saved);
@@ -410,7 +417,7 @@ namespace TmntSavestates
 
         // ---- Arrays of small plain objects (a map's tiles): the array and all of their values in one go ----
 
-        sealed class PackedArray
+        internal sealed class PackedArray
         {
             public Array Elements;
             public int[] Values;
@@ -431,6 +438,7 @@ namespace TmntSavestates
                     throw new NotSupportedException(element + "." + f.Name);
             }
             _packedFields = fields.Count;
+            Fields = fields.ToArray();
             _pack = Packer(type, element, fields, true);
             _unpack = Packer(type, element, fields, false);
         }

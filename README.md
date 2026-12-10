@@ -48,7 +48,11 @@ games don't pause while the overlay is open, since the others play on; your char
 
 - **Nothing you do in this mode is saved.** Your real save is loaded, so your characters and unlocks are there, but progress,
   options, achievements and leaderboard scores aren't written. Start the game from Steam as usual for real play.
-- **Saves last until you close the game.** They aren't kept on disk.
+- **Saves are kept.** Every save you make offline is also written to the `saves` folder next to the program (about 2 MB
+  each) and is in the overlay again the next time you start the game. Loading one from an earlier run takes the game to its
+  episode first (a few seconds), then it's as quick as any other. Saves made outside an episode (a menu, the world map)
+  load once you're back there. Deleting a save in the overlay sends its file to the Recycle Bin. Saves made online aren't
+  kept: they only load in that online game.
 - A save can be loaded from anywhere: another episode, the main menu, after a game over.
 - A save also brings back the game's random numbers: with exactly the same inputs, the same things happen again.
 - You can't save while the game is loading or during the intro video.
@@ -59,7 +63,7 @@ games don't pause while the overlay is open, since the others play on; your char
   starting.
 
 The program keeps three files next to it: `savestates.ini` (the settings), `savestates.log` (what happened, if something goes
-wrong) and `cimgui.dll` (part of the overlay).
+wrong) and `cimgui.dll` (part of the overlay), and the `saves` folder.
 
 ## How it works
 
@@ -71,6 +75,11 @@ game's static fields and copies each object's contents, about 120,000 objects. T
 into the same objects. Music and sound effects start again from where they were. Textures a save needs stay loaded while it
 exists.
 
+A save's file has every object's contents and, for what it only points to (pictures, sounds, the game's own services and
+code), a name to find that again in another run. Loading it there takes the game to the same episode, pairs the file's
+objects with the game's own from the same starting points, makes the ones that aren't there and puts every content back.
+A file can only make the kinds of objects a save has, point only to the game's own code and name only the game's own files.
+
 The overlay is [Dear ImGui](https://github.com/ocornut/imgui), through [ImGui.NET](https://github.com/ImGuiNET/ImGui.NET)
 (included too), drawn over the game's finished picture with the game's own graphics library.
 
@@ -81,7 +90,8 @@ the network.
 
 - `src\`: the program. `build.bat [game folder]` builds it (needs the .NET SDK and the installed game).
 - `dev\StateTest`: replays recorded runs through the real game. It makes a state, plays on, loads it, plays the same stretch
-  again, and compares the whole game, object by object, with the first time.
+  again, and compares the whole game, object by object, with the first time. `--disk-save` and `--disk-load` do it across two
+  runs of the game, through a file.
 - `dev\SelfTest.cs`: the real program driven by a script, with Steam off (`-p:SelfTest=1`).
 - `dev\NetTest.cs`: two of those playing online with each other on one PC, Epic's lobby and connection replaced by a local
   socket (the rest is the game's own).

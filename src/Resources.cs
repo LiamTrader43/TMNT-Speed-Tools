@@ -88,7 +88,7 @@ namespace TmntSavestates
 
     /// <summary>What a content manager had loaded: the game's own one, for what's used everywhere, or a stage's or a
     /// menu's, which the game empties when it leaves.</summary>
-    sealed class Content
+    sealed partial class Content
     {
         static readonly FieldInfo _items = AccessTools.Field(typeof(ParisContentManager), "mloadedAssets");
         static readonly Type _itemType = _items.FieldType.GetGenericArguments()[1];

@@ -28,6 +28,65 @@ namespace TmntSavestates
                      })
                 h.Patch(read ?? throw new MissingMethodException(type.Name, "Deserialize/Populate"),
                     prefix: new HarmonyMethod(typeof(Shield), nameof(BeforeReading)), finalizer: new HarmonyMethod(typeof(Shield), nameof(AfterReading)));
+            // (and what the game loads comes from its own folder, made of its own classes)
+            h.Patch(AccessTools.Method(typeof(Paris.Engine.System.Helper.Helpers), "GetType", new[] { typeof(string) }) ?? throw new MissingMethodException("Helpers.GetType"),
+                prefix: new HarmonyMethod(typeof(Shield), nameof(OwnClass)));
+            h.Patch(AccessTools.Method(typeof(Paris.Engine.ParisContentManager), "GetFilePath") ?? throw new MissingMethodException("ParisContentManager.GetFilePath"),
+                postfix: new HarmonyMethod(typeof(Shield), nameof(OwnFile)));
+            h.Patch(AccessTools.Method(typeof(Microsoft.Xna.Framework.TitleContainer), "OpenStream") ?? throw new MissingMethodException("TitleContainer.OpenStream"),
+                prefix: new HarmonyMethod(typeof(Shield), nameof(OwnTitleFile)));
+        }
+
+        static readonly string[] OwnAssemblies = { "TMNT", "Paris", "ParisEngine", "ParisSerializers", "FNA", "mscorlib" };
+        static readonly System.Text.RegularExpressions.Regex AssemblyNames = new System.Text.RegularExpressions.Regex(@",\s*([^,\[\]]+?)\s*(?=,|\]|$)");
+
+        // (found here as the game finds it: a name without its assembly's is looked for in the engine's first, as the game's
+        // code there would; the game's own method can't be the one to do it once it's been patched)
+        static bool OwnClass(string typeName, ref Type __result)
+        {
+            if (typeName == null)
+                return true;
+            foreach (System.Text.RegularExpressions.Match m in AssemblyNames.Matches(typeName))
+            {
+                string name = m.Groups[1].Value;
+                if (name.IndexOf('=') < 0 && !OwnAssemblies.Contains(name, StringComparer.OrdinalIgnoreCase))
+                {
+                    Log.Write($"refused a class from elsewhere: \"{typeName}\"");
+                    __result = null;
+                    return false;
+                }
+            }
+            string project = Paris.Engine.System.Helper.Helpers.PROJECT_NAME;
+            bool named = typeName.Contains(",");
+            var type = named ? Type.GetType(typeName) : typeof(Paris.Engine.System.Helper.Helpers).Assembly.GetType(typeName) ?? typeof(object).Assembly.GetType(typeName);
+            if (type == null)
+                type = Type.GetType(named ? typeName.Replace(", Paris", ", " + project) : typeName + ", " + project);
+            __result = type;
+            return false;
+        }
+
+        static void OwnFile(ref string __result)
+        {
+            if (__result != null && !Inside(__result))
+            {
+                Log.Write($"refused a file from elsewhere: \"{__result}\"");
+                throw new UnauthorizedAccessException("not the game's: " + __result);
+            }
+        }
+
+        static void OwnTitleFile(string name)
+        {
+            if (name != null && !Inside(name))
+            {
+                Log.Write($"refused a file from elsewhere: \"{name}\"");
+                throw new UnauthorizedAccessException("not the game's: " + name);
+            }
+        }
+
+        static bool Inside(string path)
+        {
+            try { return Path.GetFullPath(Path.Combine(Game, path)).StartsWith(Game, StringComparison.OrdinalIgnoreCase); }
+            catch (Exception) { return false; }
         }
 
         static readonly AccessTools.FieldRef<JsonDotNetSerializer, JsonSerializer> _serializer =

@@ -11,7 +11,7 @@
     <GameDir Condition="'$(GameDir)' == ''">D:\SteamLibrary\steamapps\common\TMNT</GameDir>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\..\src\TypePlan.cs;..\..\src\Policy.cs;..\..\src\GamePolicy.cs;..\..\src\Savestate.cs;..\..\src\Sound.cs;..\..\src\Resources.cs;..\..\src\Hitboxes.cs;..\..\src\Log.cs" Condition="Exists('..\..\src\GamePolicy.cs')" />
+    <Compile Include="..\..\src\TypePlan.cs;..\..\src\Policy.cs;..\..\src\GamePolicy.cs;..\..\src\Savestate.cs;..\..\src\Sound.cs;..\..\src\Resources.cs;..\..\src\Hitboxes.cs;..\..\src\Log.cs;..\..\src\Disk.cs" Condition="Exists('..\..\src\GamePolicy.cs')" />
     <Compile Include="..\..\src\TypePlan.cs;..\..\src\Policy.cs" Condition="!Exists('..\..\src\GamePolicy.cs')" />
     <Reference Include="ParisEngine"><HintPath>$(GameDir)\ParisEngine.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="TMNT"><HintPath>$(GameDir)\TMNT.exe</HintPath><Private>false</Private></Reference>
