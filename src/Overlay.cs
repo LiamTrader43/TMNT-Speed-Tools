@@ -186,7 +186,8 @@ namespace TmntSavestates
             Set(G(0.8f, 1), ImGuiCol.ButtonActive, ImGuiCol.HeaderActive);
             Set(new V4(1, 1, 1, 0.08f), ImGuiCol.FrameBg);
             Set(new V4(1, 1, 1, 0.14f), ImGuiCol.FrameBgHovered, ImGuiCol.FrameBgActive);
-            Set(Green, ImGuiCol.CheckMark, ImGuiCol.NavCursor, ImGuiCol.TabSelectedOverline);
+            Set(Green, ImGuiCol.CheckMark, ImGuiCol.NavCursor, ImGuiCol.TabSelectedOverline, ImGuiCol.SliderGrab);
+            Set(G(1.2f, 1), ImGuiCol.SliderGrabActive);
         }
 
         static void Window()
@@ -212,6 +213,11 @@ namespace TmntSavestates
                 if (ImGui.BeginTabItem("Characters"))
                 {
                     Characters(em);
+                    ImGui.EndTabItem();
+                }
+                if (ImGui.BeginTabItem("Boss"))
+                {
+                    Boss(em);
                     ImGui.EndTabItem();
                 }
                 if (ImGui.BeginTabItem("Settings"))
@@ -534,6 +540,67 @@ namespace TmntSavestates
             ImGui.PushStyleColor(ImGuiCol.Text, Faint);
             ImGui.TextWrapped("Health, lives and score stay as they are. A character can be changed when it can move, and not in online games.");
             ImGui.PopStyleColor();
+        }
+
+        // An episode started at one of its bosses: which, how hard, as whom, and with how much health and ninja power
+        static void Boss(float em)
+        {
+            Bosses.Defaults();
+            float label = em * 9, w = em * 22;
+            bool here = false;
+            _listOpen = false;
+            ImGui.SeparatorText("Start at a boss");
+            Label("Boss", label);
+            if (List("##boss", Bosses.All[Bosses.Picked].Label, w, ref here))
+            {
+                for (int i = 0; i < Bosses.All.Length; i++)
+                    if (Choice(Bosses.All[i].Label, i == Bosses.Picked))
+                        Bosses.Picked = i;
+                ImGui.EndCombo();
+            }
+            Label("Difficulty", label);
+            for (int d = 0; d < 3; d++)
+            {
+                if (d > 0)
+                    ImGui.SameLine();
+                if (ImGui.RadioButton(Bosses.Difficulty(d) + "##difficulty" + d, Bosses.Level == d))
+                    Bosses.Level = d;
+            }
+            Label("Character", label);
+            if (List("##character", Roster.Name(Bosses.Character), w, ref here))
+            {
+                foreach (int c in Bosses.Characters())
+                    if (Choice(Roster.Name(c) + "##" + c, c == Bosses.Character))
+                        Bosses.Character = c;
+                ImGui.EndCombo();
+            }
+            Label("Health", label);
+            ImGui.SetNextItemWidth(w);
+            ImGui.SliderInt("##health", ref Bosses.Health, 1, Bosses.MaxHealth, "%d of " + Bosses.MaxHealth, ImGuiSliderFlags.AlwaysClamp);
+            Label("Ninja power", label);
+            ImGui.SetNextItemWidth(w);
+            ImGui.SliderInt("##power", ref Bosses.Power, 0, 100, "%d%%", ImGuiSliderFlags.AlwaysClamp);
+            _closeList = false;
+            ImGui.Spacing();
+            ImGui.SetCursorPosX(ImGui.GetCursorPosX() + label);
+            string why = Bosses.WhyNot;
+            ImGui.BeginDisabled(why != null);
+            if (ImGui.Button("Start", new V2(em * 9, 0)))
+                Mod.WantBoss();
+            ImGui.EndDisabled();
+            Why(why);
+            ImGui.Spacing();
+            ImGui.PushStyleColor(ImGuiCol.Text, Faint);
+            ImGui.TextWrapped("The episode starts in arcade mode just before the boss's arena; the rest of it is skipped. Lives and continues " +
+                              "are the difficulty's. Every player on this PC starts with this health and ninja power.");
+            ImGui.PopStyleColor();
+        }
+
+        static void Label(string text, float width)
+        {
+            ImGui.AlignTextToFramePadding();
+            ImGui.Text(text);
+            ImGui.SameLine(width);
         }
 
         static void Settings(float em)

@@ -263,6 +263,22 @@ namespace TmntSavestates
                     r.SetViewport();
                     break;
                 case "hitboxes": Mod.ShowHitboxes = p[1] == "on"; break; // (src\Hitboxes.cs)
+                case "boss": // (the Boss tab's Start: boss <fight 0-> <difficulty> <character> <health> <ninja power %>)
+                    var bp = _script[_at].Split(' ');
+                    Bosses.Picked = int.Parse(bp[1]); Bosses.Level = int.Parse(bp[2]); Bosses.Character = int.Parse(bp[3]);
+                    Bosses.Health = int.Parse(bp[4]); Bosses.Power = int.Parse(bp[5]);
+                    Mod.WantBoss();
+                    break;
+                case "bosses": // (every boss in the room now: bosses <tag>)
+                    foreach (var b in Scene2d.Active.GetGameObjectsOfType<Paris.Game.Actor.Boss>().Cast<Paris.Game.Actor.Boss>())
+                        Log.Write($"self-test BOSS {p[1]}: {b.Name} active {b.Active} at {b.Position} hp {b.HP} state {((Paris.System.FSM.FSM)HarmonyLib.AccessTools.Field(typeof(Paris.Engine.Actor2d), "_fsm").GetValue(b)).CurrentState} ko {b.IsKO}");
+                    var bc = Scene2d.Active.CurrentCamera as Paris.Game.Actor.Camera.BeatEmUpCamera;
+                    var next = bc == null ? null : ((List<Paris.Game.Triggers.CameraBlockTrigger>)HarmonyLib.AccessTools.Field(bc.GetType(), "_camBlocks").GetValue(bc))?.FirstOrDefault();
+                    var now = bc == null ? null : (Paris.Game.Triggers.CameraBlockTrigger)HarmonyLib.AccessTools.Field(bc.GetType(), "_cameraBlock").GetValue(bc);
+                    var seq = Scene2d.Active.GetGameObjectsOfType<Paris.Game.Triggers.CameraBlockSequencer>().Cast<Paris.Game.Triggers.CameraBlockSequencer>().FirstOrDefault();
+                    Log.Write($"self-test ROOM {p[1]}: {Scene2d.Active.SceneID} camera {Scene2d.Active.CurrentCamera?.Position} forced {Scene2d.ForcedSpawnPos} next block {next?.Name} block {now?.Name} " +
+                              $"sequencer {(seq == null ? "-" : string.Join(",", seq.CamBlocks.Where(x => x.Active).Select(x => x.Name + (x.Done ? "+" : ""))))}");
+                    break;
                 case "holders": Holders(); break;
                 case "mark":
                 case "note": break;

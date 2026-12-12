@@ -45,7 +45,7 @@ namespace TmntSavestates
         static KeyboardState _oldKeys;
         static readonly GamePadState[] _oldPads = new GamePadState[4];
         static Save _loadWanted;
-        static bool _saveWanted, _deleteWanted, _restartWanted, _held;
+        static bool _saveWanted, _deleteWanted, _restartWanted, _bossWanted, _held;
         static readonly Stopwatch _clock = Stopwatch.StartNew();
         static double _loadGivesUp;
 
@@ -92,6 +92,7 @@ namespace TmntSavestates
             Hitboxes.Install(h);
             Resources.Install(h);
             Party.Install(h);
+            Bosses.Install(h);
             h.Patch(AccessTools.Method(typeof(Paris.Paris), "Update"), prefix: new HarmonyMethod(typeof(Mod), nameof(BeforeUpdate)));
             h.Patch(AccessTools.Method(typeof(Paris.Paris), "Draw"), postfix: new HarmonyMethod(typeof(Mod), nameof(AfterDraw)));
             h.Patch(AccessTools.Method(typeof(ContextManager), "Render"), postfix: new HarmonyMethod(typeof(Mod), nameof(AfterRender)));
@@ -187,6 +188,7 @@ namespace TmntSavestates
 
         internal static void WantCharacter(Paris.Game.System.GamePlayerInfo player, int character) => _characterWanted = (player, character);
         internal static void WantDelete() => _deleteWanted = true;
+        internal static void WantBoss() => _bossWanted = true;
 
         internal static void WantLoad()
         {
@@ -242,6 +244,7 @@ namespace TmntSavestates
                 _game = __instance;
                 Party.Tick();
                 Shortcuts(__instance);
+                Bosses.Tick();
                 if (_deleteWanted)
                     Delete(Picked);
                 _deleteWanted = false;
@@ -257,6 +260,18 @@ namespace TmntSavestates
                 {
                     _characterWanted = null;
                     Say(Roster.Switch(player, character) ?? "Now " + Roster.Name(character));
+                }
+                if (_bossWanted)
+                {
+                    _bossWanted = false;
+                    if (Bosses.Start() is string why)
+                        Say(why, 3);
+                    else
+                    {
+                        if (Overlay.Open) // (on its way: the game goes on to it)
+                            Overlay.Toggle();
+                        Say("Going to " + Bosses.All[Bosses.Picked].Name);
+                    }
                 }
                 // (online the game goes on: the others play on; and on its way to where a save from the folder was made)
                 bool hold = Overlay.Holding && !Party.Connected && _trip == null;
@@ -274,7 +289,7 @@ namespace TmntSavestates
             {
                 Log.Write(e.ToString());
                 _loadWanted = null;
-                _saveWanted = _deleteWanted = _restartWanted = false;
+                _saveWanted = _deleteWanted = _restartWanted = _bossWanted = false;
                 _characterWanted = null;
                 Say("That didn't work (see speedtools.log)");
                 return true;
@@ -339,6 +354,7 @@ namespace TmntSavestates
                 Say("The game is still loading");
             else
             {
+                Bosses.Cancel();
                 Log.Write($"restart: Episode {stage.Index} ({stage.Name})");
                 Paris.Game.System.StageList.Singleton.SwitchToStage(stage);
                 Say($"Restarting Episode {stage.Index}");
@@ -498,6 +514,7 @@ namespace TmntSavestates
                 return;
             }
             _loadWanted = _trip = null;
+            Bosses.Cancel();
             var w = Stopwatch.StartNew();
             try
             {
@@ -521,6 +538,7 @@ namespace TmntSavestates
 
         static void Load(Game game, Save s)
         {
+            Bosses.Cancel();
             var w = Stopwatch.StartNew();
             s.State.Load();
             if (_held) // (the overlay's open: what the state has playing waits too)
