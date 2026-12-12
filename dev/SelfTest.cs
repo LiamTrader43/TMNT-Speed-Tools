@@ -265,9 +265,34 @@ namespace TmntSavestates
                 case "hitboxes": Mod.ShowHitboxes = p[1] == "on"; break; // (src\Hitboxes.cs)
                 case "boss": // (the Boss tab's Start: boss <fight 0-> <difficulty> <character> <health> <ninja power %>)
                     var bp = _script[_at].Split(' ');
-                    Bosses.Picked = int.Parse(bp[1]); Bosses.Level = int.Parse(bp[2]); Bosses.Character = int.Parse(bp[3]);
+                    Bosses.Rush = bp[1] == "rush"; // (boss rush <difficulty> ...)
+                    if (!Bosses.Rush) Bosses.Picked = int.Parse(bp[1]);
+                    Bosses.Level = int.Parse(bp[2]); Bosses.Character = int.Parse(bp[3]);
                     Bosses.Health = int.Parse(bp[4]); Bosses.Power = int.Parse(bp[5]);
                     Mod.WantBoss();
+                    break;
+                case "killplayers": // (every player knocked out where they stand)
+                    foreach (var x in Scene2d.Active.Players.Values.OfType<Paris.Game.Actor.Player>().ToList())
+                    {
+                        x.HP = 0;
+                        x.Kill();
+                    }
+                    break;
+                case "rushat": // (the boss rush at fight n, 1 on, and a player can move there)
+                    done = Bosses.RushNow != null && Bosses.RushNow.StartsWith($"Boss rush: {p[1]} of") && !Bosses.Travelling && Savestate.CanSave &&
+                           (Scene2d.Active?.Players.Values.OfType<Paris.Game.Actor.Player>().Any(x => x.HasControl) ?? false);
+                    break;
+                case "killbosses": // (once a boss is fighting and a player can move: every fighting boss knocked out)
+                    var fighting = Scene2d.Active?.GetGameObjectsOfType<Paris.Game.Actor.Boss>().Cast<Paris.Game.Actor.Boss>()
+                        .Where(b => b.Active && !b.IsKO && ((Paris.System.FSM.FSM)HarmonyLib.AccessTools.Field(typeof(Paris.Engine.Actor2d), "_fsm").GetValue(b)).CurrentState != 18).ToList();
+                    done = fighting != null && fighting.Count > 0 && Savestate.CanSave && Scene2d.Active.Players.Values.OfType<Paris.Game.Actor.Player>().Any(x => x.HasControl);
+                    if (done)
+                        foreach (var b in fighting)
+                        {
+                            Log.Write($"self-test KILL {b.Name} in {Paris.Game.GameInfo.Singleton.CurrentStageData?.Name}, {Bosses.RushNow}");
+                            b.HP = 0;
+                            b.Kill();
+                        }
                     break;
                 case "bosses": // (every boss in the room now: bosses <tag>)
                     foreach (var b in Scene2d.Active.GetGameObjectsOfType<Paris.Game.Actor.Boss>().Cast<Paris.Game.Actor.Boss>())
@@ -291,7 +316,7 @@ namespace TmntSavestates
                 _at++;
                 _waited = 0;
             }
-            else if (_waited > 60 * 60 && p[0] != "saves")
+            else if (_waited > 60 * 60 && p[0] != "saves" && p[0] != "rushat")
             {
                 Log.Write($"self-test: STUCK at {_script[_at]} [{Context}] {cm?.State}");
                 _shot = "stuck";

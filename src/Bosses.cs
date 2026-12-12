@@ -31,6 +31,7 @@ namespace TmntSavestates
         internal sealed class Fight
         {
             public readonly int Episode, Room; // (the stage's room the boss is in: 0 is the first)
+            public bool Mid; // (a mid-boss: beaten, the episode goes on without its clear screen)
             public readonly string Block, Boss; // (the boss's camera block in that room, and the boss)
             readonly string[] _names; // (the boss bar's names)
 
@@ -64,11 +65,11 @@ namespace TmntSavestates
             new Fight(10, 0, "CameraBlockTrigger_018", "Metalhead", "mnuMetalHeadName"),
             new Fight(11, 0, "CamBlockBoss", "Zorax", "mnuCaptainZoraxName"),
             new Fight(12, 0, "CamBlockBoss", "Baxter_001", "mnuBaxterStockmanName"),
-            new Fight(13, 1, "CamBlock05", "GeneralTraag", "mnuGeneralTraagName"),
+            new Fight(13, 1, "CamBlock05", "GeneralTraag", "mnuGeneralTraagName") { Mid = true },
             new Fight(13, 2, "CamBlockBoss", "ChromeDome", "mnuChromeDomeName"),
             new Fight(14, 1, "CamBlockBoss", "Slash", "mnuSlashName"),
             new Fight(15, 0, "CameraBlockTrigger_006", "ShredderBoss", "mnuKrangName", "mnuShredderName"),
-            new Fight(16, 0, "CameraBlockTrigger_001", "StatueOfTyranny", "mnuStatueOfTyrannyName"),
+            new Fight(16, 0, "CameraBlockTrigger_001", "StatueOfTyranny", "mnuStatueOfTyrannyName") { Mid = true },
             new Fight(16, 1, "CameraBlockTrigger", "SuperShredder", "mnuSuperShredderName"),
         };
 
@@ -93,6 +94,7 @@ namespace TmntSavestates
         // ---- What the Boss tab's picked ----
 
         internal static int Picked, Level = 1, Character = -1, Health = -1, Power; // (Power: of the bar, in percent)
+        internal static bool Rush; // (the boss rush is picked, not one boss)
 
         /// <summary>The health a player starts an arcade game with.</summary>
         internal static int MaxHealth => Paris.Game.Data.GameSettings.Singleton.StartingMaxHP;
@@ -154,33 +156,136 @@ namespace TmntSavestates
         static Scene2d _renumbered; // (the boss's room, numbered as the first while the stage is reset)
         static readonly Stopwatch _clock = Stopwatch.StartNew();
 
-        /// <summary>The game on its way to the boss picked, as the character select and world map send it to an episode. Why
-        /// not (null: on its way).</summary>
+        /// <summary>The game on its way to the boss picked (or the boss rush's first), as the character select and world
+        /// map send it to an episode. Why not (null: on its way).</summary>
         internal static string Start()
         {
             if (WhyNot is string why)
                 return why;
-            var fight = All[Picked];
+            if (!Characters().Contains(Character))
+                return Roster.Name(Character) + " can't be picked";
+            var rush = Rush ? new BossRush { Level = Level, Character = Character, Health = Health, Power = Power } : null;
+            why = Go(Rush ? 0 : Picked, true, Level, Character, Health, Power);
+            _rush = why == null ? rush : null;
+            if (_rush != null)
+                Log.Write("boss rush: started");
+            return why;
+        }
+
+        /// <summary>What Start's sent the game to, for its message.</summary>
+        internal static string Going => _rush != null ? "Boss rush: " + All[_rush.At].Name : "Going to " + All[Picked].Name;
+
+        // To a fight, in arcade mode (fresh: a new arcade game; else the boss rush's, with its score, time and continues)
+        static string Go(int index, bool fresh, int level, int character, int health, int power)
+        {
+            var fight = All[index];
             var stage = StageList.Singleton.GetStageDataByName(fight.Stage);
             if (stage == null || fight.Room >= stage.ScenePaths.Count)
                 return $"This game doesn't have Episode {fight.Episode}";
-            if (!Characters().Contains(Character))
-                return Roster.Name(Character) + " can't be picked";
             Cancel(); // (another one on its way: this one instead)
             var info = GameInfo.Singleton;
             info.GameMode = GameMode.Arcade;
             info.IsCustomGameMode = false;
-            info.DifficultySetting = (Paris.Engine.Game.Data.Difficulty)Level;
-            info.ResetArcade();
-            First.SelectedCharacter = (byte)Character;
+            info.DifficultySetting = (Paris.Engine.Game.Data.Difficulty)level;
+            if (fresh)
+                info.ResetArcade();
+            First.SelectedCharacter = (byte)character;
             foreach (var p in Locals()) // (lives, health and ninja power as the difficulty has them)
                 p.StartGame();
-            _pending = new Pending { Fight = fight, Health = Math.Max(1, Math.Min(Health, MaxHealth)), Power = Math.Max(0, Math.Min(Power, 100)),
+            _pending = new Pending { Fight = fight, Health = Math.Max(1, Math.Min(health, MaxHealth)), Power = Math.Max(0, Math.Min(power, 100)),
                                      GivesUp = _clock.Elapsed.TotalSeconds + 90 };
             Log.Write($"boss: {fight.Label} ({fight.Stage}, room {fight.Room + 1}), {info.DifficultySetting}, " +
-                      $"{CharacterManager.Singleton.Characters[Character].InternalName}, health {_pending.Health}, ninja power {_pending.Power}%");
+                      $"{CharacterManager.Singleton.Characters[character].InternalName}, health {_pending.Health}, ninja power {_pending.Power}%");
             StageList.Singleton.SwitchToStage(stage);
             return null;
+        }
+
+        // ---- The boss rush: every boss, one after another ----
+
+        sealed class BossRush
+        {
+            public int At; // (the fight it's at)
+            public int Level, Character, Health, Power; // (as the Boss tab had them when it started)
+            public double NextAt; // (the fight's beaten: the next one starts then)
+        }
+
+        static BossRush _rush;
+
+        /// <summary>On the way to a boss (until a player can move there).</summary>
+        internal static bool Travelling => _pending != null;
+
+        /// <summary>The boss rush going on: how far it is (null: there isn't one).</summary>
+        internal static string RushNow => _rush == null ? null : $"Boss rush: {_rush.At + 1} of {All.Length}, {All[_rush.At].Name}";
+
+        internal static void StopRush()
+        {
+            if (_rush == null)
+                return;
+            _rush = null;
+            Log.Write("boss rush: stopped");
+        }
+
+        // Every update: a beaten boss's next one, a mid-boss beaten, the rush left (to the menus)
+        static void RushTick()
+        {
+            var r = _rush;
+            if (r == null || !Savestate.CanSave)
+                return;
+            double now = _clock.Elapsed.TotalSeconds;
+            if (r.NextAt > 0)
+            {
+                if (now < r.NextAt)
+                    return;
+                r.At++;
+                r.NextAt = 0;
+                if (Go(r.At, false, r.Level, r.Character, r.Health, r.Power) is string why)
+                {
+                    _rush = null;
+                    Log.Write("boss rush: couldn't go on: " + why);
+                    Mod.Say(why, 3);
+                }
+                else
+                    Mod.Say($"Next: {All[r.At].Name} ({r.At + 1} of {All.Length})", 3);
+                return;
+            }
+            if (_pending != null)
+                return;
+            var context = ContextManager.Singleton.CurrentContext;
+            if (!(context is Stage) && !(context is Paris.Game.Menu.GameOverMenu)) // (quit to the menus, or the game's ended)
+            {
+                _rush = null;
+                Log.Write("boss rush: left");
+                return;
+            }
+            // (a mid-boss beaten: its episode goes on, without the clear screen ShowCompletion catches)
+            var fight = All[r.At];
+            if (fight.Mid && context is Stage && GameInfo.Singleton.CurrentStageData?.Name == fight.Stage && Scene2d.Active?.SceneID == fight.Room &&
+                Scene2d.Active.GetGameObject2dByName(fight.Boss) is Paris.Game.Actor.Boss boss && boss.IsBossDeathCompleted)
+                Beaten(r);
+        }
+
+        static void Beaten(BossRush r)
+        {
+            r.NextAt = _clock.Elapsed.TotalSeconds + 1;
+            Log.Write($"boss rush: {All[r.At].Name} beaten");
+        }
+
+        // A boss beaten, its episode's clear screen about to show: in a boss rush, the next boss instead (the last one's
+        // clear screen shows, and the game's arcade ending after it)
+        static bool ShowCompletion()
+        {
+            var r = _rush;
+            if (r == null || r.NextAt > 0 || _pending != null || GameInfo.Singleton.CurrentStageData?.Name != All[r.At].Stage)
+                return true;
+            if (r.At == All.Length - 1)
+            {
+                _rush = null;
+                Log.Write("boss rush: done");
+                Mod.Say("Boss rush done", 4);
+                return true;
+            }
+            Beaten(r);
+            return false;
         }
 
         /// <summary>Every update, before the game's (and before a save's made): once everyone's in the boss's room, the
@@ -188,6 +293,7 @@ namespace TmntSavestates
         /// would start there); once a player can move, the health and ninja power are theirs again (the start fills them).</summary>
         internal static void Tick()
         {
+            RushTick();
             var p = _pending;
             if (p == null)
                 return;
@@ -251,6 +357,8 @@ namespace TmntSavestates
                 transpiler: new HarmonyMethod(typeof(Bosses), nameof(StartRoom)));
             h.Patch(AccessTools.Method(typeof(Scene2d), "GetSpawnPosition"), prefix: new HarmonyMethod(typeof(Bosses), nameof(SpawnPosition)));
             h.Patch(AccessTools.Method(typeof(Scene2d), nameof(Scene2d.SpawnPlayer)), postfix: new HarmonyMethod(typeof(Bosses), nameof(Spawned)));
+            h.Patch(AccessTools.Method(typeof(Paris.Game.HUD.MainHUD), nameof(Paris.Game.HUD.MainHUD.ShowCompletionHUD)),
+                prefix: new HarmonyMethod(typeof(Bosses), nameof(ShowCompletion)));
         }
 
         // The stage being reset for the boss picked: which room it starts in, and where in it
@@ -258,6 +366,14 @@ namespace TmntSavestates
         {
             _room = -1;
             _renumbered = null;
+            var r = _rush;
+            if (_pending == null && r != null && r.NextAt == 0 && GameInfo.Singleton.CurrentStageData?.Name == All[r.At].Stage)
+            {
+                // (in a boss rush, the boss's episode started again: a game over's Continue, or Restart episode: back to it)
+                _pending = new Pending { Fight = All[r.At], Health = Math.Max(1, Math.Min(r.Health, MaxHealth)), Power = r.Power,
+                                         GivesUp = _clock.Elapsed.TotalSeconds + 90 };
+                Log.Write($"boss rush: back to {All[r.At].Name}");
+            }
             var p = _pending;
             if (p == null || GameInfo.Singleton.CurrentStageData?.Name != p.Fight.Stage || p.Fight.Room >= __instance.Scenes.Count)
                 return;

@@ -270,7 +270,7 @@ namespace TmntSavestates
                     {
                         if (Overlay.Open) // (on its way: the game goes on to it)
                             Overlay.Toggle();
-                        Say("Going to " + Bosses.All[Bosses.Picked].Name);
+                        Say(Bosses.Going);
                     }
                 }
                 // (online the game goes on: the others play on; and on its way to where a save from the folder was made)

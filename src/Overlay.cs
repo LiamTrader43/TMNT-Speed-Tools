@@ -551,11 +551,17 @@ namespace TmntSavestates
             _listOpen = false;
             ImGui.SeparatorText("Start at a boss");
             Label("Boss", label);
-            if (List("##boss", Bosses.All[Bosses.Picked].Label, w, ref here))
+            const string rush = "Boss rush: every boss, back to back";
+            if (List("##boss", Bosses.Rush ? rush : Bosses.All[Bosses.Picked].Label, w, ref here))
             {
+                if (Choice(rush, Bosses.Rush))
+                    Bosses.Rush = true;
                 for (int i = 0; i < Bosses.All.Length; i++)
-                    if (Choice(Bosses.All[i].Label, i == Bosses.Picked))
+                    if (Choice(Bosses.All[i].Label, !Bosses.Rush && i == Bosses.Picked))
+                    {
                         Bosses.Picked = i;
+                        Bosses.Rush = false;
+                    }
                 ImGui.EndCombo();
             }
             Label("Difficulty", label);
@@ -589,10 +595,23 @@ namespace TmntSavestates
                 Mod.WantBoss();
             ImGui.EndDisabled();
             Why(why);
+            if (Bosses.RushNow is string going) // (one's going on: how far, and a way out of it)
+            {
+                ImGui.SameLine();
+                ImGui.AlignTextToFramePadding();
+                ImGui.TextColored(Green, going);
+                ImGui.SameLine();
+                if (ImGui.Button("Stop the rush"))
+                    Bosses.StopRush();
+            }
             ImGui.Spacing();
             ImGui.PushStyleColor(ImGuiCol.Text, Faint);
             ImGui.TextWrapped("The episode starts in arcade mode just before the boss's arena; the rest of it is skipped. Lives and continues " +
                               "are the difficulty's. Every player on this PC starts with this health and ninja power.");
+            if (Bosses.Rush)
+                ImGui.TextWrapped($"Boss rush: all {Bosses.All.Length} bosses from Episode 1, each started this way. A second after one's beaten, " +
+                                  "the next one loads (the episode clear screens are skipped, but the last). A game over's Continue, or Restart " +
+                                  "episode, goes back to the boss you're on. Score and continues carry on through the rush.");
             ImGui.PopStyleColor();
         }
 
